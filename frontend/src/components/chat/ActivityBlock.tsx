@@ -11,6 +11,14 @@ import { isSkillToolName, isValidSkillId, isValidSkillResourcePath, type SkillTo
 const ACTIVITY_TIMER_INTERVAL_MS = 10;
 const TOOLSTEP_TIMER_INTERVAL_MS = 10;
 
+const RISK_LABELS: Record<string, string> = { low: "低", medium: "中", high: "高" };
+const DECISION_LABELS: Record<string, string> = {
+  auto_allow: "自动允许",
+  user_approved: "用户允许",
+  user_denied: "用户拒绝",
+  policy: "策略允许",
+};
+
 const ActivityBlock = memo(function ActivityBlock({ activity, msgId, startTime }: { activity: ActivityBlockData; msgId: string; startTime?: number }) {
   const { t } = useI18n();
   const toolStepCount = activity.steps.filter((step) => step.type === 'tool').length;
@@ -261,7 +269,7 @@ const SkillTraceStep = memo(function SkillTraceStep({ step, toolName, running }:
 const ToolStep = memo(function ToolStep({ step, running, activityDone }: { step: ActivityStep; running?: boolean; activityDone?: boolean }) {
   const [open, setOpen] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const setExplorerOpen = useAppStore((s) => s.setExplorerOpen);
   const setRightPanelOpen = useAppStore((s) => s.setRightPanelOpen);
   const setRightMode = useAppStore((s) => s.setRightMode);
@@ -316,10 +324,14 @@ const ToolStep = memo(function ToolStep({ step, running, activityDone }: { step:
         )}
         {stepStatus === 'running' ? <span className="tool-spinner" /> : null}
         {step.risk_level ? (
-          <span className={`risk-badge risk-${step.risk_level}`}>{step.risk_level.toUpperCase()}</span>
+          <span className={`risk-badge risk-${step.risk_level}`}>
+            {lang === 'zh' ? (RISK_LABELS[step.risk_level] ?? step.risk_level.toUpperCase()) : step.risk_level.toUpperCase()}
+          </span>
         ) : null}
         {step.decision_source ? (
-          <span className="decision-source">{step.decision_source}</span>
+          <span className="decision-source">
+            {lang === 'zh' ? (DECISION_LABELS[step.decision_source] ?? step.decision_source) : step.decision_source}
+          </span>
         ) : null}
         {hasChange ? (
           <button className="tool-diff-btn" onClick={handleViewChange} title={t('changesTab', '变更')}>

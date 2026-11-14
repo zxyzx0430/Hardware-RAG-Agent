@@ -121,7 +121,7 @@
   background: var(--set-bg);
   color: var(--set-fg);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -252,11 +252,11 @@
 .settings-content-head-main {
   min-width: 0;
   flex: 1;
-  max-width: 1200px;
+  max-width: 760px;
 }
 
 .settings-content-scroll > * {
-  max-width: 1200px;
+  max-width: 760px;
 }
 
 /* The overlay already has left/right anchors; a vw-based width overflows by the

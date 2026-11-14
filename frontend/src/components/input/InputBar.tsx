@@ -17,14 +17,14 @@ type PermissionChoice = "manual" | "auto" | "plan" | "yolo";
 
 interface PermissionOption {
   id: PermissionChoice;
-  label: string;
+  label: { zh: string; en: string };
   description: { zh: string; en: string };
 }
 
 const PERMISSION_OPTIONS: PermissionOption[] = [
   {
     id: "manual",
-    label: "manual",
+    label: { zh: "手动确认", en: "Manual" },
     description: {
       zh: "每个中高风险操作都先问你",
       en: "Ask before every medium/high-risk action",
@@ -32,7 +32,7 @@ const PERMISSION_OPTIONS: PermissionOption[] = [
   },
   {
     id: "auto",
-    label: "auto",
+    label: { zh: "自动放行", en: "Auto" },
     description: {
       zh: "文件修改自动放行，危险操作仍询问",
       en: "Auto-approve edits; still ask for dangerous actions",
@@ -40,7 +40,7 @@ const PERMISSION_OPTIONS: PermissionOption[] = [
   },
   {
     id: "plan",
-    label: "plan",
+    label: { zh: "计划模式", en: "Plan" },
     description: {
       zh: "只读调研并给出计划，不改文件、不执行命令",
       en: "Read-only research and a plan; no writes or commands",
@@ -48,7 +48,7 @@ const PERMISSION_OPTIONS: PermissionOption[] = [
   },
   {
     id: "yolo",
-    label: "YOLO",
+    label: { zh: "全部放行", en: "YOLO" },
     description: {
       zh: "全部放行，不再询问（谨慎使用）",
       en: "Allow everything without asking (use with care)",
@@ -166,7 +166,7 @@ export function InputBar() {
         : "manual";
   const permissionLabel = PERMISSION_OPTIONS.find(
     (option) => option.id === selectedPermission,
-  )?.label ?? "manual";
+  )?.label[lang] ?? "手动确认";
   const reasoningTitle = reasoningUnknown
     ? (lang === "zh" ? "该模型未声明思考能力，选择显式模型后可调" : "Reasoning capability unknown; choose an explicit model to control it")
     : reasoningUnsupported
@@ -792,7 +792,7 @@ export function InputBar() {
                   setShowPermissionDropdown(false);
                 }}
               >
-                <span className="permission-option-label">{option.label}</span>
+                <span className="permission-option-label">{option.label[lang]}</span>
                 <span className="permission-option-desc">
                   {lang === "zh" ? option.description.zh : option.description.en}
                 </span>

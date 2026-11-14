@@ -14,7 +14,7 @@
   --secondary: #EEF0F5;
   --secondary-fg: #3A3D4A;
   --muted: #F0F1F5;
-  --muted-fg: #8A8FA8;
+  --muted-fg: #6B7280;
   --accent: #E8EDFB;
   --accent-fg: #2B4FC7;
   --destructive: #CF3D3D;
@@ -64,6 +64,14 @@
   --font-sm: 12px;
   --font-md: 13px;
   --font-lg: 14px;
+  /* Unified role tokens */
+  --font-micro: 11px;
+  --font-meta: 12px;
+  --font-ui: 13px;
+  --font-title: 15px;
+  --font-page: 28px;
+  --control-h: 32px;
+  --control-h-sm: 28px;
 }
 .dark {
   --bg: oklch(0.145 0 0);

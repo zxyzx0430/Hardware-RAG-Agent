@@ -73,7 +73,7 @@ describe("InputBar plan mode", () => {
     render(<InputBar />);
     openPermissionDropdown();
 
-    clickPermission("plan");
+    clickPermission("计划模式");
 
     expect(chatState.setPlanMode).toHaveBeenCalledWith(true);
     expect(settingsState.updateSetting).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ describe("InputBar plan mode", () => {
     render(<InputBar />);
     openPermissionDropdown();
 
-    clickPermission("manual");
+    clickPermission("手动确认");
 
     expect(chatState.setPlanMode).toHaveBeenCalledWith(false);
     expect(settingsState.updateSetting).toHaveBeenCalledWith("permissionMode", "default");
@@ -94,7 +94,7 @@ describe("InputBar plan mode", () => {
     render(<InputBar />);
     openPermissionDropdown();
 
-    clickPermission("auto");
+    clickPermission("自动放行");
 
     expect(chatState.setPlanMode).toHaveBeenCalledWith(false);
     expect(settingsState.updateSetting).toHaveBeenCalledWith("permissionMode", "acceptEdits");
@@ -104,7 +104,7 @@ describe("InputBar plan mode", () => {
     render(<InputBar />);
     openPermissionDropdown();
 
-    clickPermission("YOLO");
+    clickPermission("全部放行");
 
     expect(chatState.setPlanMode).toHaveBeenCalledWith(false);
     expect(settingsState.updateSetting).toHaveBeenCalledWith("permissionMode", "yolo");
@@ -114,7 +114,7 @@ describe("InputBar plan mode", () => {
     chatState.planMode = true;
     render(<InputBar />);
 
-    expect(document.getElementById("permissionLabel")?.textContent).toBe("plan");
+    expect(document.getElementById("permissionLabel")?.textContent).toBe("计划模式");
   });
 
   it("clears the Agent plan marker before switching to YOLO", async () => {
@@ -122,7 +122,7 @@ describe("InputBar plan mode", () => {
     render(<InputBar />);
     openPermissionDropdown();
 
-    clickPermission("YOLO");
+    clickPermission("全部放行");
 
     await waitFor(() => expect(chatState.leaveAgentPlanMode).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(settingsState.updateSetting).toHaveBeenCalledWith("permissionMode", "yolo"));
@@ -135,7 +135,7 @@ describe("InputBar plan mode", () => {
     render(<InputBar />);
     openPermissionDropdown();
 
-    clickPermission("manual");
+    clickPermission("手动确认");
 
     await waitFor(() => expect(chatState.leaveAgentPlanMode).toHaveBeenCalledTimes(1));
     expect(settingsState.updateSetting).not.toHaveBeenCalled();

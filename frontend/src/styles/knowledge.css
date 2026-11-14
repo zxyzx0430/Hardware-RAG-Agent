@@ -229,7 +229,7 @@
   --kbv-accent: #3b63d4;
   --kbv-accent-soft: #edf1fc;
   --kbv-danger: #b3261e;
-  --kbv-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --kbv-sans: var(--font-sans);
   --kbv-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   display: flex;
   flex-direction: column;
@@ -287,13 +287,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.kbv-head-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; min-width: 0; }
+.kbv-head-meta { display: none; }
 .kbv-meta-item {
   max-width: 100%;
   padding: 2px 7px;
   border: 1px solid var(--kbv-border);
   border-radius: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--kbv-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -333,7 +333,7 @@
   border-radius: 4px;
   background: var(--kbv-accent);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 16px;
   text-align: center;
 }
@@ -394,7 +394,7 @@
   border: 1px solid var(--kbv-border);
   border-radius: 8px;
   background: var(--kbv-window);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--kbv-muted);
 }
 .kbv-progress-name { flex: 0 1 auto; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -426,7 +426,7 @@
 }
 .kbv-stat { min-width: 0; padding: 12px 14px; border-right: 1px solid var(--kbv-border); }
 .kbv-stat:last-child { border-right: 0; }
-.kbv-stat-label { font-size: 11.5px; color: var(--kbv-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kbv-stat-label { font-size: 12px; color: var(--kbv-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kbv-stat-value {
   margin-top: 3px;
   font-size: 22px;
@@ -453,7 +453,7 @@
   background: var(--kbv-window);
   color: var(--kbv-fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   outline: none;
 }
 .kbv-search input::placeholder { color: var(--kbv-faint); }
@@ -496,9 +496,9 @@
   height: 34px;
   background: var(--kbv-subtle);
   border-bottom: 1px solid var(--kbv-border);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 650;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.01em;
   color: var(--kbv-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -529,7 +529,7 @@
   text-overflow: ellipsis;
 }
 .kbv-doc-sub { display: flex; align-items: center; gap: 5px; margin-top: 3px; min-width: 0; overflow: hidden; }
-.kbv-doc-error { margin-top: 3px; font-size: 11px; color: var(--kbv-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kbv-doc-error { margin-top: 3px; font-size: 12px; color: var(--kbv-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kbv-tag {
   flex: 0 1 auto;
   min-width: 0;
@@ -538,7 +538,7 @@
   border-radius: 4px;
   background: var(--kbv-subtle);
   color: var(--kbv-muted);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -549,7 +549,7 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--kbv-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -559,12 +559,12 @@
 .kbv-status.indexed { color: var(--kbv-fg); }
 .kbv-status.indexed .kbv-dot { background: var(--kbv-fg); }
 .kbv-status.indexing .kbv-dot { animation: kbv-pulse 1.2s ease-in-out infinite; }
-.kbv-status.error { color: var(--kbv-fg); }
-.kbv-status.error .kbv-dot { background: var(--kbv-fg); border-radius: 1px; transform: rotate(45deg); }
+.kbv-status.error { color: var(--kbv-danger); }
+.kbv-status.error .kbv-dot { background: var(--kbv-danger); border-radius: 50%; transform: none; }
 @keyframes kbv-pulse { 50% { opacity: 0.3; } }
 .kbv-cell {
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--kbv-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -574,8 +574,8 @@
 .kbv-rowactions { display: flex; align-items: center; justify-content: flex-end; gap: 1px; min-width: 0; }
 .kbv-iconbtn {
   flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   border: 0;
@@ -625,7 +625,7 @@
   border: 1px dashed var(--kbv-border-strong);
   border-radius: 12px;
   color: var(--kbv-faint);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: center;
 }
 .kbv-upload {
@@ -640,7 +640,7 @@
   border-radius: 12px;
   background: var(--kbv-window);
   color: var(--kbv-muted);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: center;
   cursor: pointer;
 }

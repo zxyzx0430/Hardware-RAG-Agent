@@ -268,7 +268,7 @@ const zh: Record<string, string> = {
   session: '会话',
   userMsg: '用户消息',
   aiReply: 'AI 回答',
-  activityLabel: 'Activity',
+  activityLabel: '执行过程',
   tools: '工具',
   doneIn: '耗时',
 

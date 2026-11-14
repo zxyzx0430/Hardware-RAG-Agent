@@ -30,7 +30,7 @@
 
 .source-fv-header-compact .source-fv-breadcrumb {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -83,7 +83,7 @@
   gap: 2px;
   margin: 0;
   padding: 0 10px 5px;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.45;
   white-space: nowrap;
   overflow: hidden;
@@ -104,7 +104,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 11px;
   padding: 1px 5px;
 }
 
@@ -228,7 +228,7 @@
   padding: 0 4px;
   border-radius: var(--radius-sm);
   color: var(--muted-fg);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
   white-space: nowrap;
 }
@@ -298,7 +298,7 @@
 }
 
 .source-page-quality {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted-fg);
   white-space: nowrap;
   overflow: hidden;

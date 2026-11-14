@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { useSessionStore, getSessionGroup, formatSessionTime, formatCreateDate } from "../../stores/useSessionStore";
+import { useSessionStore, getSessionGroup, formatCreateDate } from "../../stores/useSessionStore";
 import { useAppStore } from "../../stores/useAppStore";
 import { useChatStore } from "../../stores/useChatStore";
 import { useModalStore } from "../../stores/useModalStore";
@@ -218,7 +218,6 @@ export function SessionPanel() {
           </button>
         </div>
         <div className="session-item-row2">
-          <span className="session-item-time">{formatSessionTime(s.createdAt)}</span>
           <span className="session-item-meta">{s.msgCount} {t('msgCount')} · {formatCreateDate(s.createdAt)}</span>
         </div>
       </div>

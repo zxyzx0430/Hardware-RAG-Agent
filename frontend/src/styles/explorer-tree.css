@@ -193,7 +193,7 @@
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted-fg);
 }
 
@@ -248,7 +248,7 @@
   border-radius: 999px;
   background: var(--primary);
   color: var(--primary-fg);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -350,7 +350,7 @@
 .explorer-trash-item-info time {
   overflow: hidden;
   color: var(--muted-fg);
-  font-size: 10px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -364,7 +364,7 @@
 /* SSE watch connection status indicator. */
 .explorer-watch-dot {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
 }
 
