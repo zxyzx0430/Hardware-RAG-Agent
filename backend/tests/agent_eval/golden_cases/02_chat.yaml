@@ -1,0 +1,99 @@
+version: 1
+module: "02"
+title: "聊天、会话与设置"
+contracts:
+  STREAM: docs/api-contract.md:513
+  SESSION: docs/api-contract.md:1318
+  RECOVER: backend/app/api/runs.py:300
+  CONFIG: docs/api-contract.md:1424
+cases:
+  - id: 02-STREAM-01
+    initial: "一个已授权的新会话和固定成功模型"
+    action: "发送消息并读取 SSE"
+    expected: "只产生一个已完成的成功终态"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_stream_success"
+  - id: 02-STREAM-02
+    initial: "模型输出了部分正文，再产生异常"
+    action: "读取聊天流直到结束"
+    expected: "保留已见正文且只发出一个失败终态"
+    runner: "pytest"
+    target: "tests/test_chat_stream_termination.py::test_agent_error_after_partial_text_keeps_text_and_emits_one_failed_terminal"
+  - id: 02-STREAM-03
+    initial: "模型产生空输出"
+    action: "等待聊天结束"
+    expected: "返回模型空输出类型错误，完成标记为 false"
+    runner: "pytest"
+    target: "tests/test_chat_stream_termination.py::test_agent_without_visible_answer_is_model_empty_not_success_or_timeout"
+  - id: 02-STREAM-04
+    initial: "活跃流超过空闲期限"
+    action: "等待空闲超时"
+    expected: "返回超时错误，结束状态为失败"
+    runner: "pytest"
+    target: "tests/test_chat_stream_termination.py::test_agent_idle_timeout_is_reported_as_timeout_without_network_blame"
+  - id: 02-STREAM-05
+    initial: "运行已开始且有待确认调用"
+    action: "从取消入口停止"
+    expected: "取消运行任务并停止原待确认调用"
+    runner: "pytest"
+    target: "tests/test_recovery_runtime.py::test_cancel_cancels_live_task_and_stops_pending_approvals"
+  - id: 02-SESSION-01
+    initial: "会话有一条保存完成的用户消息"
+    action: "重新读取会话详情与消息记录"
+    expected: "能取回完整已保存正文"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_session_readback"
+  - id: 02-SESSION-02
+    initial: "已有会话 A 与一条客户端 ID 消息"
+    action: "用同一消息 ID 写入会话 B"
+    expected: "拒绝跨会话归属变更，原消息留在 A"
+    runner: "pytest"
+    target: "tests/test_crud_message_idempotency.py::test_client_message_id_cannot_move_between_sessions"
+  - id: 02-SESSION-03
+    initial: "已保存客户端生成 ID 的消息"
+    action: "用相同 ID 和正文重试"
+    expected: "返回同一条消息，列表中仅一个副本"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_session_retry"
+  - id: 02-SESSION-04
+    initial: "已授权会话的 append-v1 消息 ID 已绑定原正文"
+    action: "携同一 ID 提交冲突正文"
+    expected: "拒绝冲突并保留原正文"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_session_conflict"
+  - id: 02-SESSION-05
+    initial: "会话已有暂停请求的恢复快照"
+    action: "删除会话，尝试恢复旧请求"
+    expected: "旧快照失效，不能继续旧调用"
+    runner: "pytest"
+    target: "tests/test_session_delete_resume.py::test_session_delete_prevents_old_request_resume"
+  - id: 02-RECOVER-01
+    initial: "运行仍活跃，已有若干事件"
+    action: "断开原订阅并接入事件回放流"
+    expected: "从已知游标继续接收新事件和结束帧"
+    runner: "pytest"
+    target: "tests/test_recovery_runtime.py::test_replay_follows_live_events"
+  - id: 02-RECOVER-02
+    initial: "结束的运行已持久化顺序事件"
+    action: "带游标补读"
+    expected: "只返回游标之后的事件"
+    runner: "pytest"
+    target: "tests/test_recovery_runtime.py::test_replay_honors_after_and_last_event_id"
+  - id: 02-RECOVER-03
+    initial: "进程在运行活跃时停止"
+    action: "启动恢复逻辑并读取该运行"
+    expected: "运行标识为 interrupted"
+    runner: "pytest"
+    target: "tests/test_recovery_runtime.py::test_startup_recovery_marks_active_runs_interrupted"
+  - id: 02-CONFIG-01
+    initial: "两个已登记模型，当前缺省模型为 A"
+    action: "请求显式选择 B"
+    expected: "凭据解析结果保留显式选择的 B 模型名"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_model_selection"
+  - id: 02-CONFIG-02
+    initial: "同一次聊天有固定的两笔模型用量"
+    action: "合并聊天结束事件的用量"
+    expected: "输入、输出和缓存 Token 按调用求和"
+    runner: "pytest"
+    target: "tests/test_token_usage_accounting.py::test_merge_usage_totals_sums_calls_for_done_event"

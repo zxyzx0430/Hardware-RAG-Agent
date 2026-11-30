@@ -1079,6 +1079,9 @@ class KnowledgeBaseManager:
                         (k * _DOC_FILTER_POOL_MULTIPLIER) and the fused results
                         are filtered by title/doc_id before truncating to k.
         """
+        from src.rag.timing import measure_stage, retrieval_timing
+        timing = retrieval_timing.get()
+        kb_timing = timing["by_kb"].get(kb_id) if timing is not None else None
         kb = self.get_kb(kb_id)
         if not kb or not kb.enabled:
             return []
@@ -1095,7 +1098,8 @@ class KnowledgeBaseManager:
             if not searchable_doc_ids:
                 return []
 
-        store = self._get_store(kb)
+        with measure_stage(kb_timing, "store_setup"):
+            store = self._get_store(kb)
         if not store:
             return []
 
@@ -1105,17 +1109,19 @@ class KnowledgeBaseManager:
 
         # Vector search (with optional score threshold filtering)
         t0 = time.perf_counter()
-        vector_results = store.search(query, k=fetch_k, score_threshold=score_threshold)
-        if searchable_doc_ids is not None:
-            vector_results = [r for r in vector_results if r.doc_id in searchable_doc_ids]
+        with measure_stage(kb_timing, "vector"):
+            vector_results = store.search(query, k=fetch_k, score_threshold=score_threshold)
+            if searchable_doc_ids is not None:
+                vector_results = [r for r in vector_results if r.doc_id in searchable_doc_ids]
         logger.info("search_stage kb=%s stage=vector elapsed_ms=%d",
                     kb_id, int((time.perf_counter() - t0) * 1000))
 
         # BM25 search
         t0 = time.perf_counter()
-        bm25_results = self._bm25_search(kb_id, query, fetch_k)
-        if searchable_doc_ids is not None:
-            bm25_results = [r for r in bm25_results if r.doc_id in searchable_doc_ids]
+        with measure_stage(kb_timing, "bm25"):
+            bm25_results = self._bm25_search(kb_id, query, fetch_k)
+            if searchable_doc_ids is not None:
+                bm25_results = [r for r in bm25_results if r.doc_id in searchable_doc_ids]
         logger.info("search_stage kb=%s stage=bm25 elapsed_ms=%d",
                     kb_id, int((time.perf_counter() - t0) * 1000))
 
@@ -1126,7 +1132,8 @@ class KnowledgeBaseManager:
 
         # RRF fusion
         t0 = time.perf_counter()
-        fused = rrf_fusion(vector_results, bm25_results)
+        with measure_stage(kb_timing, "rrf"):
+            fused = rrf_fusion(vector_results, bm25_results)
         logger.info("search_stage kb=%s stage=rrf elapsed_ms=%d",
                     kb_id, int((time.perf_counter() - t0) * 1000))
         if standalone_signature is not None and self.get_search_cache_signature([kb_id]) != standalone_signature:
@@ -1266,6 +1273,19 @@ class KnowledgeBaseManager:
         self, query: str, k: int = 3, kb_ids: Optional[list[str]] = None,
         score_threshold: float = 0.0, doc_filter: str = "",
     ) -> list[FusedResult]:
+        from src.rag.timing import elapsed_ms, retrieval_timing
+        timing = retrieval_timing.get()
+        start = time.perf_counter()
+        try:
+            return await self._search_all_enabled_impl(query, k, kb_ids, score_threshold, doc_filter)
+        finally:
+            if timing is not None and timing["recall_status"] == "failed" and timing["recall_ms"] is None:
+                timing["recall_ms"] = elapsed_ms(start)
+
+    async def _search_all_enabled_impl(
+        self, query: str, k: int = 3, kb_ids: Optional[list[str]] = None,
+        score_threshold: float = 0.0, doc_filter: str = "",
+    ) -> list[FusedResult]:
         """Search all enabled KBs in parallel (asyncio.gather), merge results.
 
         Each KB's search (ChromaDB + BM25 + RRF) is wrapped in asyncio.to_thread
@@ -1279,6 +1299,11 @@ class KnowledgeBaseManager:
             score_threshold: Minimum cosine similarity (0.0-1.0) for vector results.
             doc_filter: Optional document-name substring filter (case-insensitive).
         """
+        from src.rag.timing import elapsed_ms, new_kb_timing, retrieval_timing
+        timing = retrieval_timing.get()
+        recall_start = time.perf_counter()
+        if timing is not None:
+            timing["recall_status"] = "failed"
         db = self._db_factory()
         try:
             query_q = db.query(KnowledgeBase).filter(KnowledgeBase.enabled == True)
@@ -1289,6 +1314,8 @@ class KnowledgeBaseManager:
             db.close()
 
         if not kbs:
+            if timing is not None:
+                timing.update(recall_ms=elapsed_ms(recall_start), recall_status="completed")
             return []
 
         # Parallel: each KB search runs in its own thread (ChromaDB/BM25 are sync).
@@ -1298,10 +1325,19 @@ class KnowledgeBaseManager:
         # fails closed instead of producing a partial or unfiltered result set.
         searchable_by_kb = self._get_searchable_document_ids([kb.id for kb in kbs])
 
+        if timing is not None:
+            timing["by_kb"] = {kb.id: new_kb_timing() for kb in kbs}
+
         def _search_with_document_scope(kb_id: str, searchable_doc_ids: frozenset[str]):
             token = _SEARCHABLE_DOCUMENT_SCOPE.set((kb_id, searchable_doc_ids))
+            kb_timing = timing["by_kb"][kb_id] if timing is not None else None
+            if kb_timing is not None:
+                kb_timing["status"] = "failed"
             try:
-                return self.search(kb_id, query, k, score_threshold, doc_filter)
+                results = self.search(kb_id, query, k, score_threshold, doc_filter)
+                if kb_timing is not None:
+                    kb_timing["status"] = "completed"
+                return results
             finally:
                 _SEARCHABLE_DOCUMENT_SCOPE.reset(token)
 
@@ -1315,6 +1351,10 @@ class KnowledgeBaseManager:
         ]
         results_nested = await asyncio.gather(*tasks, return_exceptions=True)
 
+        if timing is not None:
+            failures = sum(isinstance(res, Exception) for res in results_nested)
+            timing.update(recall_ms=elapsed_ms(recall_start),
+                          recall_status="failed" if failures == len(kbs) else "partial_failure" if failures else "completed")
         all_results: list[FusedResult] = []
         for kb, res in zip(kbs, results_nested):
             if isinstance(res, Exception):
@@ -1330,6 +1370,9 @@ class KnowledgeBaseManager:
         # cross-encoder blends with the actual per-KB RRF score; a failed or
         # unavailable reranker leaves that RRF ordering intact.
         if len(all_results) > 1:
+            rerank_start = time.perf_counter()
+            if timing is not None:
+                timing["rerank_status"] = "failed"
             try:
                 from src.rag.reranker import rerank as rerank_chunks
                 t0 = time.perf_counter()
@@ -1340,6 +1383,8 @@ class KnowledgeBaseManager:
                 )
                 logger.info("search_stage stage=batch_reranker elapsed_ms=%d chunk_count=%d",
                             int((time.perf_counter() - t0) * 1000), len(all_results))
+                if timing is not None:
+                    timing["rerank_status"] = "fallback"
                 if reranked and any(s != 0.0 for _, s in reranked):  # skip if fallback (all 0 scores)
                     # Score-based filter: drop chunks the cross-encoder judges
                     # irrelevant. Keep minimum floor to avoid context starvation.
@@ -1347,20 +1392,34 @@ class KnowledgeBaseManager:
                     if len(kept) < _RERANKER_MIN_KEEP:
                         kept = reranked[:_RERANKER_MIN_KEEP]
                     all_results = _apply_reranker_score(all_results, kept)
+                    if timing is not None:
+                        timing["rerank_status"] = "completed"
             except asyncio.TimeoutError:
+                if timing is not None:
+                    timing["rerank_status"] = "timeout"
                 logger.warning(
                     "[Reranker] batch rerank exceeded %.1fs, keeping RRF order",
                     _RERANKER_TIMEOUT_S,
                 )
             except Exception as e:
+                if timing is not None:
+                    timing["rerank_status"] = "failed"
                 logger.warning(f"[Reranker] batch rerank failed, keeping RRF order: {e}")
+            finally:
+                if timing is not None:
+                    timing["rerank_ms"] = elapsed_ms(rerank_start)
 
         # ── Parent-document retrieval: lookup big chunks + dedup by big_chunk_id ──
         # Reranker ranks small chunks; here each group of small chunks sharing the
         # same big_chunk_id is promoted to a single big-chunk result (highest small
         # score wins). FusedResult.content becomes the big chunk text; small chunk
         # details are preserved in metadata.small_chunks for frontend highlighting.
-        all_results = self._apply_big_chunk_lookup(all_results)
+        parent_start = time.perf_counter()
+        try:
+            all_results = self._apply_big_chunk_lookup(all_results)
+        finally:
+            if timing is not None:
+                timing["parent_lookup_ms"] = elapsed_ms(parent_start)
 
         # The same internal ranking rule is used for single- and multi-KB
         # results. Stable identity breaks exact ties without favoring KB query order.

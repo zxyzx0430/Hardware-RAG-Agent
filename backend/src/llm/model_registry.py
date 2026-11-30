@@ -24,10 +24,14 @@ MODEL_CONTEXT_WINDOWS: dict[str, int] = {
     # Claude
     "claude-3-5-sonnet": 200000,
     "claude-3-5-haiku": 200000,
+    # 9router combo models. The router reports 1M / 384K for "Text"; without an
+    # entry here it fell back to 32768 and every agent turn hit CONTEXT_LIMIT
+    # before the first tool call. Model ids are case-sensitive here.
+    "Text": 1000000,
     # Others / fallback
 }
 
-DEFAULT_CONTEXT_WINDOW = 32768
+DEFAULT_CONTEXT_WINDOW = 262144
 
 
 def get_context_window(model: str | None) -> int:
@@ -70,6 +74,8 @@ MODEL_MAX_TOKENS: dict[str, int] = {
     # Claude
     "claude-3-5-sonnet": 8192,
     "claude-3-5-haiku": 8192,
+    "text": 262144,
+    "Text": 1000000,
 }
 
 DEFAULT_MAX_TOKENS = 4096

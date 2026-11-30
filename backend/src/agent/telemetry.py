@@ -88,6 +88,7 @@ class AgentRequestTiming:
         self._lock = threading.RLock()
         self._model_calls: dict[Any, _ModelCall] = {}
         self._model_call_count = 0
+        self._model_call_records: list[dict[str, Any]] = []
         self._tool_batches: dict[int, _ToolBatch] = {}
         self._tool_call_batches: dict[str, int] = {}
         self._tool_batch_count = 0
@@ -170,8 +171,15 @@ class AgentRequestTiming:
         ended_at = utc_timestamp()
         with self._lock:
             call = self._model_calls.pop(run_id, None)
-        if call is None:
-            return
+            if call is None:
+                return
+            self._model_call_records.append({
+                "index": call.call_index, "kind": call.kind, "status": status,
+                "start_ms": self._elapsed_ms(self.started_ns, call.started_ns),
+                "end_ms": self._elapsed_ms(self.started_ns, ended_ns),
+                "duration_ms": self._elapsed_ms(call.started_ns, ended_ns),
+                "first_output_ms": self._elapsed_ms(call.started_ns, call.first_output_ns) if call.first_output_ns is not None else None,
+            })
         fields: dict[str, Any] = {
             "model_call": call.call_index,
             "kind": call.kind,
@@ -185,6 +193,20 @@ class AgentRequestTiming:
             fields["first_output_ms"] = self._elapsed_ms(call.started_ns, call.first_output_ns)
             fields["first_output_source"] = call.first_output_source
         self._emit("model_call_end", **fields)
+
+    def model_timing_snapshot(self) -> dict[str, Any]:
+        """Return callback observations only; no messages, model names, or identifiers."""
+        with self._lock:
+            calls = [dict(record) for record in self._model_call_records]
+            calls.extend({
+                "index": call.call_index, "kind": call.kind, "status": "incomplete",
+                "start_ms": self._elapsed_ms(self.started_ns, call.started_ns),
+                "end_ms": None, "duration_ms": None,
+                "first_output_ms": self._elapsed_ms(call.started_ns, call.first_output_ns) if call.first_output_ns is not None else None,
+            } for call in self._model_calls.values())
+            return {"clock": "server_perf_counter", "origin": "agent_request_timing_start",
+                    "unit": "ms", "callback_configured": self._model_observation_available,
+                    "calls": sorted(calls, key=lambda record: record["index"])}
 
     def begin_tool_batch(self, call_ids: list[str]) -> int | None:
         ids = {

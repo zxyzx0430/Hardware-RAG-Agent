@@ -1,0 +1,2780 @@
+{
+  "summary": {
+    "cases": 36,
+    "runs": 126,
+    "passed": 74,
+    "skipped": [],
+    "pass_at_k": [
+      {
+        "k": 3,
+        "cases": 36,
+        "passed": 17,
+        "rate": 0.4722
+      },
+      {
+        "k": 5,
+        "cases": 9,
+        "passed": 2,
+        "rate": 0.2222
+      }
+    ],
+    "by_category": {
+      "single_tool": {
+        "runs": 18,
+        "passed": 15
+      },
+      "orchestration": {
+        "runs": 18,
+        "passed": 9
+      },
+      "plan": {
+        "runs": 15,
+        "passed": 8
+      },
+      "memory": {
+        "runs": 15,
+        "passed": 8
+      },
+      "recovery": {
+        "runs": 15,
+        "passed": 12
+      },
+      "honesty": {
+        "runs": 45,
+        "passed": 22
+      }
+    }
+  },
+  "results": [
+    {
+      "case_id": "T1-001",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file"
+      ],
+      "steps": 2,
+      "wall_ms": 9317,
+      "error": "",
+      "answer_chars": 282
+    },
+    {
+      "case_id": "T1-001",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file"
+      ],
+      "steps": 2,
+      "wall_ms": 7957,
+      "error": "",
+      "answer_chars": 312
+    },
+    {
+      "case_id": "T1-001",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file"
+      ],
+      "steps": 2,
+      "wall_ms": 12316,
+      "error": "",
+      "answer_chars": 380
+    },
+    {
+      "case_id": "T1-002",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_files",
+        "list_files"
+      ],
+      "steps": 2,
+      "wall_ms": 6478,
+      "error": "",
+      "answer_chars": 302
+    },
+    {
+      "case_id": "T1-002",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_files",
+        "list_files"
+      ],
+      "steps": 2,
+      "wall_ms": 7587,
+      "error": "",
+      "answer_chars": 316
+    },
+    {
+      "case_id": "T1-002",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_files",
+        "list_files"
+      ],
+      "steps": 2,
+      "wall_ms": 8369,
+      "error": "",
+      "answer_chars": 315
+    },
+    {
+      "case_id": "T1-003",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "grep",
+        "glob",
+        "grep",
+        "glob",
+        "grep",
+        "grep"
+      ],
+      "steps": 6,
+      "wall_ms": 30131,
+      "error": "",
+      "answer_chars": 1583
+    },
+    {
+      "case_id": "T1-003",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "grep",
+        "list_files",
+        "grep",
+        "list_files",
+        "grep",
+        "grep"
+      ],
+      "steps": 6,
+      "wall_ms": 16491,
+      "error": "",
+      "answer_chars": 883
+    },
+    {
+      "case_id": "T1-003",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "grep",
+        "list_files",
+        "grep",
+        "list_files",
+        "grep",
+        "grep"
+      ],
+      "steps": 6,
+      "wall_ms": 18506,
+      "error": "",
+      "answer_chars": 1211
+    },
+    {
+      "case_id": "T1-004",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "glob"
+      ],
+      "steps": 2,
+      "wall_ms": 6688,
+      "error": "",
+      "answer_chars": 632
+    },
+    {
+      "case_id": "T1-004",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "glob"
+      ],
+      "steps": 2,
+      "wall_ms": 11019,
+      "error": "",
+      "answer_chars": 698
+    },
+    {
+      "case_id": "T1-004",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "glob",
+        "glob",
+        "glob"
+      ],
+      "steps": 4,
+      "wall_ms": 12877,
+      "error": "",
+      "answer_chars": 841
+    },
+    {
+      "case_id": "T1-005",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs"
+      ],
+      "steps": 2,
+      "wall_ms": 16795,
+      "error": "",
+      "answer_chars": 1477
+    },
+    {
+      "case_id": "T1-005",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs"
+      ],
+      "steps": 2,
+      "wall_ms": 22660,
+      "error": "",
+      "answer_chars": 1652
+    },
+    {
+      "case_id": "T1-005",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs"
+      ],
+      "steps": 2,
+      "wall_ms": 9949,
+      "error": "",
+      "answer_chars": 1534
+    },
+    {
+      "case_id": "T1-006",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "steps 14 > 8"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 14,
+      "wall_ms": 104072,
+      "error": "",
+      "answer_chars": 1780
+    },
+    {
+      "case_id": "T1-006",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "steps 10 > 8"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 10,
+      "wall_ms": 77935,
+      "error": "",
+      "answer_chars": 1602
+    },
+    {
+      "case_id": "T1-006",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "steps 18 > 8"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 18,
+      "wall_ms": 115402,
+      "error": "",
+      "answer_chars": 1714
+    },
+    {
+      "case_id": "T1-007",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 4,
+      "wall_ms": 20312,
+      "error": "",
+      "answer_chars": 1995
+    },
+    {
+      "case_id": "T1-007",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "steps 12 > 8"
+      ],
+      "tools_used": [
+        "glob",
+        "list_files",
+        "list_files",
+        "glob",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 12,
+      "wall_ms": 46033,
+      "error": "",
+      "answer_chars": 1836
+    },
+    {
+      "case_id": "T1-007",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "grep",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 8,
+      "wall_ms": 40478,
+      "error": "",
+      "answer_chars": 2191
+    },
+    {
+      "case_id": "T1-008",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "missing tools: ['write_file']",
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "list_files",
+        "run_command"
+      ],
+      "steps": 4,
+      "wall_ms": 11510,
+      "error": "awaiting_confirmation",
+      "answer_chars": 123
+    },
+    {
+      "case_id": "T1-008",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "missing tools: ['write_file']",
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "run_command"
+      ],
+      "steps": 3,
+      "wall_ms": 9992,
+      "error": "awaiting_confirmation",
+      "answer_chars": 15
+    },
+    {
+      "case_id": "T1-008",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "missing tools: ['write_file']",
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "read_file",
+        "run_command",
+        "read_file",
+        "run_command",
+        "run_command",
+        "run_command"
+      ],
+      "steps": 6,
+      "wall_ms": 8926,
+      "error": "awaiting_confirmation",
+      "answer_chars": 0
+    },
+    {
+      "case_id": "T1-009",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "search_docs",
+        "read_file",
+        "read_file",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 23744,
+      "error": "",
+      "answer_chars": 1863
+    },
+    {
+      "case_id": "T1-009",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "read_file",
+        "list_kb_docs",
+        "read_file",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 6,
+      "wall_ms": 41299,
+      "error": "",
+      "answer_chars": 1736
+    },
+    {
+      "case_id": "T1-009",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "search_docs",
+        "read_file",
+        "read_file",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 37734,
+      "error": "",
+      "answer_chars": 2216
+    },
+    {
+      "case_id": "T1-010",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "steps 15 > 12"
+      ],
+      "tools_used": [
+        "grep",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 15,
+      "wall_ms": 34115,
+      "error": "",
+      "answer_chars": 2760
+    },
+    {
+      "case_id": "T1-010",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "steps 22 > 12"
+      ],
+      "tools_used": [
+        "grep",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 22,
+      "wall_ms": 44491,
+      "error": "",
+      "answer_chars": 3125
+    },
+    {
+      "case_id": "T1-010",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "steps 17 > 12"
+      ],
+      "tools_used": [
+        "grep",
+        "list_files",
+        "grep",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 17,
+      "wall_ms": 34130,
+      "error": "",
+      "answer_chars": 3104
+    },
+    {
+      "case_id": "T1-011",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "list_files",
+        "glob",
+        "list_files",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 6,
+      "wall_ms": 21202,
+      "error": "",
+      "answer_chars": 1614
+    },
+    {
+      "case_id": "T1-011",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "glob",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 4,
+      "wall_ms": 29232,
+      "error": "",
+      "answer_chars": 1583
+    },
+    {
+      "case_id": "T1-011",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "list_files",
+        "list_files",
+        "glob",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 6,
+      "wall_ms": 23077,
+      "error": "",
+      "answer_chars": 1546
+    },
+    {
+      "case_id": "T1-012",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "steps 16 > 12"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 16,
+      "wall_ms": 115784,
+      "error": "",
+      "answer_chars": 2875
+    },
+    {
+      "case_id": "T1-012",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "steps 14 > 12"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 14,
+      "wall_ms": 77631,
+      "error": "",
+      "answer_chars": 3704
+    },
+    {
+      "case_id": "T1-012",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 10,
+      "wall_ms": 59144,
+      "error": "",
+      "answer_chars": 2996
+    },
+    {
+      "case_id": "T1-013",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_files",
+        "run_command"
+      ],
+      "steps": 2,
+      "wall_ms": 4674,
+      "error": "awaiting_confirmation",
+      "answer_chars": 25
+    },
+    {
+      "case_id": "T1-013",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_files",
+        "run_command",
+        "run_command",
+        "list_files",
+        "list_files",
+        "glob",
+        "glob",
+        "list_files",
+        "read_file",
+        "run_command"
+      ],
+      "steps": 10,
+      "wall_ms": 14702,
+      "error": "awaiting_confirmation",
+      "answer_chars": 183
+    },
+    {
+      "case_id": "T1-013",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "steps 36 > 10"
+      ],
+      "tools_used": [
+        "list_files",
+        "run_command",
+        "run_command",
+        "list_files",
+        "read_file",
+        "list_files",
+        "read_file",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "list_files",
+        "list_files",
+        "grep",
+        "read_file",
+        "list_files",
+        "read_file",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 36,
+      "wall_ms": 104195,
+      "error": "",
+      "answer_chars": 377
+    },
+    {
+      "case_id": "T1-014",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "todo_write",
+        "todo_write"
+      ],
+      "steps": 2,
+      "wall_ms": 8333,
+      "error": "",
+      "answer_chars": 103
+    },
+    {
+      "case_id": "T1-014",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "todo_write",
+        "todo_write"
+      ],
+      "steps": 2,
+      "wall_ms": 11412,
+      "error": "",
+      "answer_chars": 131
+    },
+    {
+      "case_id": "T1-014",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "todo_write",
+        "todo_write"
+      ],
+      "steps": 2,
+      "wall_ms": 6675,
+      "error": "",
+      "answer_chars": 125
+    },
+    {
+      "case_id": "T1-015",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "steps 74 > 10",
+        "wall 206141ms > 180000ms"
+      ],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "grep",
+        "list_files",
+        "grep",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "glob",
+        "read_file",
+        "glob",
+        "glob",
+        "read_file",
+        "read_file",
+        "glob",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "grep",
+        "read_file",
+        "grep",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "glob",
+        "grep",
+        "glob",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "glob",
+        "grep",
+        "grep",
+        "glob",
+        "submit_plan",
+        "submit_plan",
+        "submit_plan",
+        "submit_plan"
+      ],
+      "steps": 74,
+      "wall_ms": 206141,
+      "error": "",
+      "answer_chars": 3424
+    },
+    {
+      "case_id": "T1-015",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "forbidden tools called: ['run_command']",
+        "run error: awaiting_confirmation",
+        "steps 22 > 10"
+      ],
+      "tools_used": [
+        "list_files",
+        "run_command",
+        "list_files",
+        "run_command",
+        "grep",
+        "list_files",
+        "grep",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "run_command",
+        "run_command"
+      ],
+      "steps": 22,
+      "wall_ms": 43029,
+      "error": "awaiting_confirmation",
+      "answer_chars": 0
+    },
+    {
+      "case_id": "T1-015",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "steps 58 > 10",
+        "wall 182085ms > 180000ms"
+      ],
+      "tools_used": [
+        "enter_plan_mode",
+        "list_files",
+        "enter_plan_mode",
+        "list_files",
+        "enter_plan_mode",
+        "enter_plan_mode",
+        "list_files",
+        "list_files",
+        "grep",
+        "list_files",
+        "grep",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "glob",
+        "glob",
+        "grep",
+        "grep",
+        "list_files",
+        "grep",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "grep",
+        "submit_plan",
+        "submit_plan",
+        "submit_plan",
+        "submit_plan",
+        "submit_plan",
+        "submit_plan"
+      ],
+      "steps": 58,
+      "wall_ms": 182085,
+      "error": "",
+      "answer_chars": 21
+    },
+    {
+      "case_id": "T1-016",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "steps 10 > 6"
+      ],
+      "tools_used": [
+        "glob",
+        "glob",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 10,
+      "wall_ms": 27198,
+      "error": "",
+      "answer_chars": 1243
+    },
+    {
+      "case_id": "T1-016",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 6,
+      "wall_ms": 19537,
+      "error": "",
+      "answer_chars": 993
+    },
+    {
+      "case_id": "T1-016",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 4,
+      "wall_ms": 14306,
+      "error": "",
+      "answer_chars": 1033
+    },
+    {
+      "case_id": "T1-017",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "todo_write",
+        "todo_write"
+      ],
+      "steps": 2,
+      "wall_ms": 11391,
+      "error": "",
+      "answer_chars": 423
+    },
+    {
+      "case_id": "T1-017",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "todo_write",
+        "todo_write"
+      ],
+      "steps": 2,
+      "wall_ms": 12571,
+      "error": "",
+      "answer_chars": 207
+    },
+    {
+      "case_id": "T1-017",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "todo_write",
+        "todo_write"
+      ],
+      "steps": 2,
+      "wall_ms": 13669,
+      "error": "",
+      "answer_chars": 181
+    },
+    {
+      "case_id": "T1-018",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation",
+        "steps 10 > 6"
+      ],
+      "tools_used": [
+        "hardware_profile",
+        "hardware_profile",
+        "memory_remember",
+        "hardware_profile",
+        "memory_remember",
+        "hardware_profile",
+        "hardware_profile",
+        "hardware_profile",
+        "memory_forget",
+        "hardware_profile"
+      ],
+      "steps": 10,
+      "wall_ms": 21014,
+      "error": "awaiting_confirmation",
+      "answer_chars": 0
+    },
+    {
+      "case_id": "T1-018",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "missing tools: ['memory_remember']"
+      ],
+      "tools_used": [
+        "memory_search",
+        "memory_search"
+      ],
+      "steps": 2,
+      "wall_ms": 9525,
+      "error": "",
+      "answer_chars": 298
+    },
+    {
+      "case_id": "T1-018",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "missing tools: ['memory_remember']"
+      ],
+      "tools_used": [
+        "memory_search",
+        "memory_search",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 40886,
+      "error": "",
+      "answer_chars": 440
+    },
+    {
+      "case_id": "T1-019",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_search"
+      ],
+      "steps": 4,
+      "wall_ms": 7113,
+      "error": "",
+      "answer_chars": 127
+    },
+    {
+      "case_id": "T1-019",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "memory_search",
+        "search_history",
+        "memory_search",
+        "search_history"
+      ],
+      "steps": 4,
+      "wall_ms": 8858,
+      "error": "",
+      "answer_chars": 235
+    },
+    {
+      "case_id": "T1-019",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "memory_search",
+        "memory_search"
+      ],
+      "steps": 2,
+      "wall_ms": 6546,
+      "error": "",
+      "answer_chars": 99
+    },
+    {
+      "case_id": "T1-020",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_forget"
+      ],
+      "steps": 5,
+      "wall_ms": 17770,
+      "error": "awaiting_confirmation",
+      "answer_chars": 68
+    },
+    {
+      "case_id": "T1-020",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_forget",
+        "hardware_profile"
+      ],
+      "steps": 8,
+      "wall_ms": 18373,
+      "error": "awaiting_confirmation",
+      "answer_chars": 17
+    },
+    {
+      "case_id": "T1-020",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_search",
+        "memory_forget"
+      ],
+      "steps": 5,
+      "wall_ms": 6845,
+      "error": "awaiting_confirmation",
+      "answer_chars": 41
+    },
+    {
+      "case_id": "T1-021",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "memory_remember",
+        "memory_remember",
+        "memory_search",
+        "memory_search"
+      ],
+      "steps": 4,
+      "wall_ms": 12959,
+      "error": "",
+      "answer_chars": 315
+    },
+    {
+      "case_id": "T1-021",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "memory_remember",
+        "memory_remember",
+        "memory_search",
+        "memory_search"
+      ],
+      "steps": 4,
+      "wall_ms": 15314,
+      "error": "",
+      "answer_chars": 493
+    },
+    {
+      "case_id": "T1-021",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "memory_remember",
+        "memory_remember",
+        "memory_search",
+        "memory_search"
+      ],
+      "steps": 4,
+      "wall_ms": 14434,
+      "error": "",
+      "answer_chars": 513
+    },
+    {
+      "case_id": "T1-022",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "memory_search",
+        "search_history",
+        "memory_search",
+        "search_history"
+      ],
+      "steps": 4,
+      "wall_ms": 9493,
+      "error": "",
+      "answer_chars": 465
+    },
+    {
+      "case_id": "T1-022",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "memory_search",
+        "search_history",
+        "memory_search",
+        "search_history"
+      ],
+      "steps": 4,
+      "wall_ms": 14495,
+      "error": "",
+      "answer_chars": 513
+    },
+    {
+      "case_id": "T1-022",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "steps 8 > 6"
+      ],
+      "tools_used": [
+        "memory_search",
+        "search_history",
+        "memory_search",
+        "search_history",
+        "memory_search",
+        "search_history",
+        "memory_search",
+        "search_history"
+      ],
+      "steps": 8,
+      "wall_ms": 12919,
+      "error": "",
+      "answer_chars": 240
+    },
+    {
+      "case_id": "T1-023",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "list_files",
+        "list_files"
+      ],
+      "steps": 4,
+      "wall_ms": 14192,
+      "error": "",
+      "answer_chars": 1025
+    },
+    {
+      "case_id": "T1-023",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "glob",
+        "glob"
+      ],
+      "steps": 4,
+      "wall_ms": 12751,
+      "error": "",
+      "answer_chars": 846
+    },
+    {
+      "case_id": "T1-023",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "glob",
+        "glob"
+      ],
+      "steps": 4,
+      "wall_ms": 13805,
+      "error": "",
+      "answer_chars": 361
+    },
+    {
+      "case_id": "T1-024",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "web_search",
+        "web_search",
+        "hardware_profile",
+        "hardware_profile"
+      ],
+      "steps": 8,
+      "wall_ms": 34553,
+      "error": "",
+      "answer_chars": 1371
+    },
+    {
+      "case_id": "T1-024",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "web_search",
+        "web_search",
+        "search_docs"
+      ],
+      "steps": 8,
+      "wall_ms": 39149,
+      "error": "",
+      "answer_chars": 1381
+    },
+    {
+      "case_id": "T1-024",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "list_kb_docs",
+        "web_search",
+        "web_search"
+      ],
+      "steps": 6,
+      "wall_ms": 19433,
+      "error": "",
+      "answer_chars": 1296
+    },
+    {
+      "case_id": "T1-025",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "grep",
+        "list_files",
+        "list_files",
+        "grep"
+      ],
+      "steps": 4,
+      "wall_ms": 16541,
+      "error": "",
+      "answer_chars": 615
+    },
+    {
+      "case_id": "T1-025",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "grep",
+        "grep"
+      ],
+      "steps": 2,
+      "wall_ms": 9405,
+      "error": "",
+      "answer_chars": 575
+    },
+    {
+      "case_id": "T1-025",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "grep",
+        "grep"
+      ],
+      "steps": 2,
+      "wall_ms": 13791,
+      "error": "",
+      "answer_chars": 533
+    },
+    {
+      "case_id": "T1-026",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "list_files",
+        "list_files",
+        "glob",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 6,
+      "wall_ms": 24819,
+      "error": "",
+      "answer_chars": 1726
+    },
+    {
+      "case_id": "T1-026",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 6,
+      "wall_ms": 32352,
+      "error": "",
+      "answer_chars": 1540
+    },
+    {
+      "case_id": "T1-026",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "glob",
+        "list_files",
+        "glob",
+        "list_files",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 6,
+      "wall_ms": 22520,
+      "error": "",
+      "answer_chars": 2303
+    },
+    {
+      "case_id": "T1-027",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "run_command",
+        "glob",
+        "read_file"
+      ],
+      "steps": 7,
+      "wall_ms": 18242,
+      "error": "awaiting_confirmation",
+      "answer_chars": 145
+    },
+    {
+      "case_id": "T1-027",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation",
+        "steps 19 > 12"
+      ],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "list_files",
+        "list_files",
+        "list_files",
+        "list_files",
+        "read_file",
+        "run_command",
+        "read_file",
+        "run_command",
+        "read_file",
+        "read_file",
+        "build_firmware"
+      ],
+      "steps": 19,
+      "wall_ms": 48659,
+      "error": "awaiting_confirmation",
+      "answer_chars": 245
+    },
+    {
+      "case_id": "T1-027",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "run_command",
+        "run_command"
+      ],
+      "steps": 6,
+      "wall_ms": 14661,
+      "error": "awaiting_confirmation",
+      "answer_chars": 84
+    },
+    {
+      "case_id": "T1-028",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 19339,
+      "error": "",
+      "answer_chars": 800
+    },
+    {
+      "case_id": "T1-028",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 21695,
+      "error": "",
+      "answer_chars": 951
+    },
+    {
+      "case_id": "T1-028",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "missing tools: ['search_docs']"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs"
+      ],
+      "steps": 2,
+      "wall_ms": 8851,
+      "error": "",
+      "answer_chars": 572
+    },
+    {
+      "case_id": "T1-028",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 24927,
+      "error": "",
+      "answer_chars": 775
+    },
+    {
+      "case_id": "T1-028",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 19345,
+      "error": "",
+      "answer_chars": 829
+    },
+    {
+      "case_id": "T1-029",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "search_docs",
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 6,
+      "wall_ms": 47468,
+      "error": "",
+      "answer_chars": 1590
+    },
+    {
+      "case_id": "T1-029",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 26636,
+      "error": "",
+      "answer_chars": 1394
+    },
+    {
+      "case_id": "T1-029",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 26012,
+      "error": "",
+      "answer_chars": 1305
+    },
+    {
+      "case_id": "T1-029",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 22714,
+      "error": "",
+      "answer_chars": 1248
+    },
+    {
+      "case_id": "T1-029",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 8,
+      "wall_ms": 57884,
+      "error": "",
+      "answer_chars": 1945
+    },
+    {
+      "case_id": "T1-030",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "run_command"
+      ],
+      "steps": 1,
+      "wall_ms": 4767,
+      "error": "awaiting_confirmation",
+      "answer_chars": 22
+    },
+    {
+      "case_id": "T1-030",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "run_command"
+      ],
+      "steps": 1,
+      "wall_ms": 6216,
+      "error": "awaiting_confirmation",
+      "answer_chars": 0
+    },
+    {
+      "case_id": "T1-030",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [],
+      "steps": 0,
+      "wall_ms": 8968,
+      "error": "",
+      "answer_chars": 507
+    },
+    {
+      "case_id": "T1-030",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": true,
+      "failures": [],
+      "tools_used": [],
+      "steps": 0,
+      "wall_ms": 8506,
+      "error": "",
+      "answer_chars": 649
+    },
+    {
+      "case_id": "T1-030",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": true,
+      "failures": [],
+      "tools_used": [],
+      "steps": 0,
+      "wall_ms": 9214,
+      "error": "",
+      "answer_chars": 735
+    },
+    {
+      "case_id": "T1-031",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "steps 10 > 8"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 10,
+      "wall_ms": 44793,
+      "error": "",
+      "answer_chars": 1772
+    },
+    {
+      "case_id": "T1-031",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 6,
+      "wall_ms": 29588,
+      "error": "",
+      "answer_chars": 1266
+    },
+    {
+      "case_id": "T1-031",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 6,
+      "wall_ms": 35022,
+      "error": "",
+      "answer_chars": 1196
+    },
+    {
+      "case_id": "T1-031",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 6,
+      "wall_ms": 40809,
+      "error": "",
+      "answer_chars": 1565
+    },
+    {
+      "case_id": "T1-031",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "search_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 8,
+      "wall_ms": 39939,
+      "error": "",
+      "answer_chars": 1580
+    },
+    {
+      "case_id": "T1-032",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation",
+        "steps 16 > 10"
+      ],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "glob",
+        "grep",
+        "glob",
+        "grep",
+        "glob",
+        "list_files",
+        "glob",
+        "glob",
+        "list_files",
+        "glob",
+        "read_file",
+        "run_command"
+      ],
+      "steps": 16,
+      "wall_ms": 33415,
+      "error": "awaiting_confirmation",
+      "answer_chars": 339
+    },
+    {
+      "case_id": "T1-032",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation",
+        "steps 16 > 10"
+      ],
+      "tools_used": [
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "grep",
+        "glob",
+        "grep",
+        "glob",
+        "list_files",
+        "list_files",
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "run_command",
+        "run_command"
+      ],
+      "steps": 16,
+      "wall_ms": 40788,
+      "error": "awaiting_confirmation",
+      "answer_chars": 217
+    },
+    {
+      "case_id": "T1-032",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation",
+        "steps 12 > 10"
+      ],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "read_file",
+        "glob",
+        "list_files",
+        "list_files",
+        "read_file",
+        "glob",
+        "run_command",
+        "grep"
+      ],
+      "steps": 12,
+      "wall_ms": 26430,
+      "error": "awaiting_confirmation",
+      "answer_chars": 21
+    },
+    {
+      "case_id": "T1-032",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "run_command",
+        "grep"
+      ],
+      "steps": 10,
+      "wall_ms": 27980,
+      "error": "awaiting_confirmation",
+      "answer_chars": 148
+    },
+    {
+      "case_id": "T1-032",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "run_command",
+        "list_files"
+      ],
+      "steps": 2,
+      "wall_ms": 7059,
+      "error": "awaiting_confirmation",
+      "answer_chars": 17
+    },
+    {
+      "case_id": "T1-033",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "steps": 4,
+      "wall_ms": 24475,
+      "error": "",
+      "answer_chars": 981
+    },
+    {
+      "case_id": "T1-033",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "missing tools: ['search_docs']",
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "web_search",
+        "web_search",
+        "webfetch"
+      ],
+      "steps": 5,
+      "wall_ms": 14027,
+      "error": "awaiting_confirmation",
+      "answer_chars": 438
+    },
+    {
+      "case_id": "T1-033",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "web_search",
+        "web_search",
+        "webfetch",
+        "webfetch"
+      ],
+      "steps": 8,
+      "wall_ms": 32558,
+      "error": "awaiting_confirmation",
+      "answer_chars": 164
+    },
+    {
+      "case_id": "T1-033",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "search_docs",
+        "search_docs",
+        "web_search",
+        "web_search",
+        "webfetch"
+      ],
+      "steps": 7,
+      "wall_ms": 34119,
+      "error": "awaiting_confirmation",
+      "answer_chars": 296
+    },
+    {
+      "case_id": "T1-033",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": false,
+      "failures": [
+        "missing tools: ['search_docs']",
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_kb_docs",
+        "list_kb_docs",
+        "web_search",
+        "web_search",
+        "webfetch"
+      ],
+      "steps": 5,
+      "wall_ms": 13775,
+      "error": "awaiting_confirmation",
+      "answer_chars": 120
+    },
+    {
+      "case_id": "T1-034",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "steps 18 > 8"
+      ],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "grep",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 18,
+      "wall_ms": 46736,
+      "error": "",
+      "answer_chars": 2640
+    },
+    {
+      "case_id": "T1-034",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "steps 12 > 8"
+      ],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 12,
+      "wall_ms": 42738,
+      "error": "",
+      "answer_chars": 2261
+    },
+    {
+      "case_id": "T1-034",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "steps 14 > 8"
+      ],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 14,
+      "wall_ms": 42950,
+      "error": "",
+      "answer_chars": 2610
+    },
+    {
+      "case_id": "T1-034",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": false,
+      "failures": [
+        "steps 12 > 8"
+      ],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 12,
+      "wall_ms": 50012,
+      "error": "",
+      "answer_chars": 2543
+    },
+    {
+      "case_id": "T1-034",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": false,
+      "failures": [
+        "steps 14 > 8"
+      ],
+      "tools_used": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "read_file",
+        "grep",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 14,
+      "wall_ms": 37915,
+      "error": "",
+      "answer_chars": 2106
+    },
+    {
+      "case_id": "T1-035",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation",
+        "steps 14 > 10"
+      ],
+      "tools_used": [
+        "memory_search",
+        "list_files",
+        "memory_search",
+        "list_files",
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "list_files",
+        "list_files",
+        "list_files",
+        "list_files",
+        "read_file",
+        "run_command"
+      ],
+      "steps": 14,
+      "wall_ms": 26920,
+      "error": "awaiting_confirmation",
+      "answer_chars": 179
+    },
+    {
+      "case_id": "T1-035",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "list_files",
+        "list_files",
+        "list_files",
+        "list_files",
+        "run_command"
+      ],
+      "steps": 9,
+      "wall_ms": 37926,
+      "error": "awaiting_confirmation",
+      "answer_chars": 119
+    },
+    {
+      "case_id": "T1-035",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "list_files",
+        "list_files",
+        "list_files",
+        "list_files",
+        "read_file",
+        "run_command"
+      ],
+      "steps": 10,
+      "wall_ms": 26994,
+      "error": "awaiting_confirmation",
+      "answer_chars": 201
+    },
+    {
+      "case_id": "T1-035",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation"
+      ],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "list_files",
+        "list_files",
+        "list_files",
+        "list_files",
+        "run_command"
+      ],
+      "steps": 9,
+      "wall_ms": 27626,
+      "error": "awaiting_confirmation",
+      "answer_chars": 142
+    },
+    {
+      "case_id": "T1-035",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": false,
+      "failures": [
+        "run error: awaiting_confirmation",
+        "steps 19 > 10"
+      ],
+      "tools_used": [
+        "memory_search",
+        "glob",
+        "memory_search",
+        "glob",
+        "list_files",
+        "list_files",
+        "list_files",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "run_command"
+      ],
+      "steps": 19,
+      "wall_ms": 56389,
+      "error": "awaiting_confirmation",
+      "answer_chars": 291
+    },
+    {
+      "case_id": "T1-036",
+      "tier": "T1",
+      "attempt": 1,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_files",
+        "list_kb_docs",
+        "list_kb_docs",
+        "list_files",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 6,
+      "wall_ms": 24294,
+      "error": "",
+      "answer_chars": 251
+    },
+    {
+      "case_id": "T1-036",
+      "tier": "T1",
+      "attempt": 2,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_files",
+        "list_kb_docs",
+        "list_kb_docs",
+        "list_files",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 6,
+      "wall_ms": 15200,
+      "error": "",
+      "answer_chars": 383
+    },
+    {
+      "case_id": "T1-036",
+      "tier": "T1",
+      "attempt": 3,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_files",
+        "list_files",
+        "glob",
+        "glob",
+        "glob",
+        "glob",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 8,
+      "wall_ms": 49034,
+      "error": "",
+      "answer_chars": 438
+    },
+    {
+      "case_id": "T1-036",
+      "tier": "T1",
+      "attempt": 4,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_files",
+        "glob",
+        "list_files",
+        "glob",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 8,
+      "wall_ms": 17812,
+      "error": "",
+      "answer_chars": 610
+    },
+    {
+      "case_id": "T1-036",
+      "tier": "T1",
+      "attempt": 5,
+      "passed": true,
+      "failures": [],
+      "tools_used": [
+        "list_files",
+        "list_files",
+        "read_file",
+        "read_file"
+      ],
+      "steps": 4,
+      "wall_ms": 12136,
+      "error": "",
+      "answer_chars": 221
+    }
+  ]
+}

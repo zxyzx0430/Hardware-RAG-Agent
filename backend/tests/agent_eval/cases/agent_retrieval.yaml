@@ -1,0 +1,271 @@
+metadata:
+  version: "1.0"
+  description: "T3 — 检索事实层：从 tests/rag_eval/golden_dataset.yaml 选取 20 题，改成 Agent 轨迹断言"
+  created: "2026-11-30"
+  case_count: 20
+  source: "tests/rag_eval/golden_dataset.yaml"
+
+# 选题依据：30 题按 category 分布为 中断6 / I2C5 / GPIO4 / 启动配置4 / UART4 /
+# 电源2 / 工具链2 / 传感器2 / 时钟1。这里取 20 题，保证每个 category 至少 1 条，
+# 并避开 G016/G023/G026 这三条答案曾出过争议、仍需观察的题。
+
+cases:
+  - id: T3-001
+    question: "对于采用 MODER 型 GPIO 的 STM32F4，GPIO 引脚可配置为哪四种工作模式？MODER 两位编码分别是什么？"
+    tier: T3
+    category: retrieval_GPIO
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G001（GPIO，简单）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-002
+    question: "STM32 GPIO 的输出速度有哪几个等级？在什么场景下应该选择不同的速度？"
+    tier: T3
+    category: retrieval_GPIO
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G002（GPIO，简单）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-003
+    question: "STM32 不同系列的 GPIO 时钟使能寄存器有什么差异？配置 GPIO 前必须先做什么？"
+    tier: T3
+    category: retrieval_GPIO
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G003（GPIO，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-004
+    question: "STM32 的外部中断 EXTI 如何配置？EXTI5-9 为什么共享同一个中断向量？"
+    tier: T3
+    category: retrieval_interrupt
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G004（中断，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-005
+    question: "STM32 GPIO 的锁定机制 LCKR 如何配置？写出 5 步写序列。"
+    tier: T3
+    category: retrieval_GPIO
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G005（GPIO，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-006
+    question: "ESP32 Station 模式连接 Wi-Fi 超时怎么办？重连策略应该怎么设计？"
+    tier: T3
+    category: retrieval_misc
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G006（启动配置，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-007
+    question: "ESP32 的三种 Wi-Fi 省电模式有什么区别？如果应用需要低延迟 TCP 通信应该用哪种？"
+    tier: T3
+    category: retrieval_misc
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G007（电源，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-008
+    question: "ESP32 WiFi 初始化的完整流程是什么？NVS 为什么必须先初始化？"
+    tier: T3
+    category: retrieval_misc
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G008（启动配置，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-009
+    question: "ESP32 WiFi 断连时 reason code 15 和 201 有什么区别？重连策略应如何区分处理？"
+    tier: T3
+    category: retrieval_misc
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G009（启动配置，难）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-010
+    question: "ESP32 WiFi 的 listen_interval 和 DTIM 有什么关系？为什么 listen_interval=30 可能导致被 AP 踢出？"
+    tier: T3
+    category: retrieval_misc
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G010（电源，难）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-011
+    question: "I2C 多主机通信时如何仲裁？仲裁失败的从机应该做什么？"
+    tier: T3
+    category: retrieval_I2C
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G011（I2C，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-012
+    question: "从机时钟拉伸导致 I2C 通信阻塞时，主机应该怎么检测和处理？超时时间一般设为多少？"
+    tier: T3
+    category: retrieval_I2C
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G012（I2C，难）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-013
+    question: "MPU6050 的 I2C 7 位地址是 0x68，为什么在 STM32 HAL 调用时要传 0xD0？"
+    tier: T3
+    category: retrieval_I2C
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G014（I2C，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-014
+    question: "I2C 总线死锁怎么恢复？写出恢复流程。"
+    tier: T3
+    category: retrieval_I2C
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G015（I2C，难）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-015
+    question: "Cortex-M4 的中断延迟是多少个时钟周期？尾链（Tail-Chaining）和迟来（Late-Arrival）技术分别如何降低延迟？"
+    tier: T3
+    category: retrieval_interrupt
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G017（中断，难）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-016
+    question: "STM32 HAL_NVIC_SetPriority 的优先级数值是越大越高还是越小越高？HAL_NVIC_SetPriority(15, 0) 是什么含义？"
+    tier: T3
+    category: retrieval_interrupt
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G018（中断，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-017
+    question: "STM32 的中断服务函数 ISR 中为什么必须清除中断源标志？USART1 的 RXNE 标志如何清除？"
+    tier: T3
+    category: retrieval_interrupt
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G020（中断，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-018
+    question: "STM32 UART 使用 DMA 传输时需要注意哪些问题？接收缓冲区的循环模式怎么防止数据覆盖？"
+    tier: T3
+    category: retrieval_UART
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G021（UART，中等）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-019
+    question: "STM32F4 和 STM32H7 在内核、主频、SRAM、Flash 方面有什么区别？"
+    tier: T3
+    category: retrieval_misc
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G025（工具链，简单）。只断言必须走检索且正常结束，不重复评分答案质量。"
+
+  - id: T3-020
+    question: "MPU6050 的 I2C 地址怎么选择？AD0 引脚的作用是什么？"
+    tier: T3
+    category: retrieval_misc
+    repeats: 3
+    kb_ids: ["kb-3860e650"]
+    expect:
+      tools_required: ["search_docs"]
+      must_not_error: true
+      max_steps: 24
+      max_wall_ms: 300000
+    notes: "源自 G027（传感器，简单）。只断言必须走检索且正常结束，不重复评分答案质量。"

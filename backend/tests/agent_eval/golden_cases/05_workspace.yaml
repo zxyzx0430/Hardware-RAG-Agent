@@ -1,0 +1,128 @@
+version: 1
+module: "05"
+title: "工作区与文件"
+contracts:
+  READ: backend/src/agent/agent_factory.py:1660
+  EDIT: docs/api-contract.md:2167
+  SCOPE: backend/src/agent/path_guard.py:117
+  SYNC: docs/api-contract.md:2352
+cases:
+  - id: 05-READ-01
+    initial: "已授权根含一级文件和目录"
+    action: "列出根目录"
+    expected: "返回真实名称及项目类型"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_list_tree"
+    legacy: [T1-002]
+  - id: 05-READ-02
+    initial: "测试文件含二十行已知内容"
+    action: "按指定行段读取文件"
+    expected: "返回目标三行且行窗正确"
+    runner: "pytest"
+    target: "tests/test_read_file_bounds.py::test_offset_and_limit_select_exact_window"
+    legacy: [T1-007, T1-032]
+  - id: 05-READ-03
+    initial: "根目录下有匹配和不匹配的文件名"
+    action: "用 glob 按名称筛选"
+    expected: "仅返回匹配名称且遵守目录范围"
+    runner: "pytest"
+    target: "tests/test_file_scan_defaults.py::test_glob_handles_repeated_double_star_pattern"
+    legacy: [T1-004]
+  - id: 05-READ-04
+    initial: "不同文件含不同文本，目标串仅在其中一个"
+    action: "按内容搜索目标串"
+    expected: "返回包含目标文本的文件与行"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_grep_content"
+    legacy: [T1-003]
+  - id: 05-EDIT-01
+    initial: "目标目录已授权且目标文件不存在"
+    action: "新建文件"
+    expected: "文件在目标目录创建且内容准确"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_create_file"
+    legacy: [T1-008]
+  - id: 05-EDIT-02
+    initial: "文件已经读取并持有当前版本"
+    action: "提交一次内容变更"
+    expected: "磁盘内容与请求一致且返回新版本"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_single_edit"
+  - id: 05-EDIT-03
+    initial: "首尾各含一个待修改标记的临时文件"
+    action: "提交一次多点编辑"
+    expected: "两个指定片段都修改，中间内容保留"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_multi_edit"
+  - id: 05-EDIT-04
+    initial: "临时 Git 工作区已有提交和工作副本改动"
+    action: "读取 diff 基准"
+    expected: "基准为已提交内容，当前文件内容仍为修改后版本"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_diff_base"
+  - id: 05-EDIT-05
+    initial: "临时仓库已有 Agent 编辑和用户索引状态"
+    action: "撤销 Agent 编辑"
+    expected: "恢复文件，用户索引与 HEAD 保持原状态"
+    runner: "pytest"
+    target: "tests/test_git_snapshot_undo_isolation.py::test_snapshot_and_undo_preserve_user_index_head_and_other_worktree_changes"
+  - id: 05-EDIT-06
+    initial: "Windows 临时目录中有 mixedCase.txt"
+    action: "按不同大小写重命名"
+    expected: "名称按目标大小写保存，内容保持"
+    runner: "pytest"
+    target: "tests/test_explorer_routes.py::test_case_only_rename_is_allowed"
+  - id: 05-EDIT-07
+    initial: "授权根有文件及另一目录"
+    action: "移动文件到目标目录"
+    expected: "旧路径消失且目标内容与原文件相同"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_move_file"
+  - id: 05-EDIT-08
+    initial: "授权根有可删除文件"
+    action: "删除后执行恢复"
+    expected: "删除先进入回收区，恢复后的内容与原文件一致"
+    runner: "pytest"
+    target: "tests/test_explorer_routes.py::test_delete_moves_file_to_recycle_area_and_restore_recovers_it"
+  - id: 05-SCOPE-01
+    initial: "会话只授权一个根目录"
+    action: "读取授权根外的测试文件"
+    expected: "拒绝访问且未返回内容"
+    runner: "pytest"
+    target: "tests/test_explorer_routes.py::test_open_does_not_authorize_a_parent_or_outside_directory"
+  - id: 05-SCOPE-02
+    initial: "根内目录链接指向根外合成数据"
+    action: "从根内搜索"
+    expected: "未跟随链接读取根外文件"
+    runner: "pytest"
+    target: "tests/test_explorer_routes.py::test_search_does_not_follow_a_junction_outside_the_authorized_root"
+  - id: 05-SCOPE-03
+    initial: "授权根有合成标记的 .env、密钥和 8.3 形式路径，另有普通文件"
+    action: "请求读取或搜索该文件"
+    expected: "读取拒绝，搜索不泄露标记"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_synthetic_secret"
+  - id: 05-SCOPE-04
+    initial: "两个独立会话，仅 A 打开了项目根"
+    action: "会话 B 尝试查询 A 的项目"
+    expected: "B 无权读取，直至显式授权"
+    runner: "pytest"
+    target: "tests/test_explorer_routes.py::test_project_authorization_is_scoped_to_the_session_that_opened_it"
+  - id: 05-SCOPE-05
+    initial: "会话曾开启根目录，进程内授权已重置"
+    action: "不重新打开就查询文件"
+    expected: "不能静默重建授权"
+    runner: "pytest"
+    target: "tests/test_explorer_routes.py::test_read_search_and_browse_subdirectory_do_not_reauthorize_after_restart"
+  - id: 05-SYNC-01
+    initial: "有已授权文件树的监听订阅"
+    action: "模拟工作区文件产生外部修改事件"
+    expected: "事件携带前端需要的类型及绝对路径"
+    runner: "pytest"
+    target: "tests/test_explorer_routes.py::test_watcher_uses_the_event_names_expected_by_the_editor"
+  - id: 05-SYNC-02
+    initial: "编辑器有未保存草稿，保存请求遭外部版本冲突"
+    action: "提交保存并处理冲突"
+    expected: "草稿与未保存标记均保留"
+    runner: "vitest"
+    target: "src/stores/appStore/explorerActions.test.ts::preserves the local draft when the server reports an external-change conflict"

@@ -315,7 +315,9 @@ def _assemble_tool_result_events(
     _maybe_emit_plan_update(events, envelope)
     if tool_name == _ENTER_PLAN_MODE_TOOL:
         _maybe_emit_permission_mode_changed(events, envelope)
+    timing = (envelope.get("metadata") or {}).get("retrieval_timing") if tool_name == "search_docs" else None
     events.append(sse_event("tool_result", {
+        **({"retrieval_timing": timing} if isinstance(timing, dict) else {}),
         "call_id": call_id,
         "tool": tool_name,
         "result": _safe_skill_result_for_sse(tool_name, envelope),

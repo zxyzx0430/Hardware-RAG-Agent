@@ -1,0 +1,160 @@
+version: 1
+module: "04"
+title: "工具权限与扩展"
+contracts:
+  MODE: backend/src/agent/core/toolkit/permission_classifier.py:58
+  COMMAND: docs/api-contract.md:1123
+  APPROVAL: docs/api-contract.md:1688
+  SKILL: docs/api-contract.md:2364
+  MCP: docs/api-contract.md:1891
+cases:
+  - id: 04-MODE-01
+    initial: "默认权限和已授权根内的普通只读工具"
+    action: "直接调用低风险工具"
+    expected: "进入实际工具分发"
+    runner: "pytest"
+    target: "tests/test_tool_api_permission_gate.py::test_direct_api_still_dispatches_low_risk_tool"
+  - id: 04-MODE-02
+    initial: "默认权限模式，候选动作是普通文件写入"
+    action: "分类待执行的工具"
+    expected: "工具动作需要用户确认"
+    runner: "pytest"
+    target: "tests/test_plan_policy.py::test_classifier_default_mode_still_asks_for_write"
+  - id: 04-MODE-03
+    initial: "acceptEdits 模式，根内非敏感文件"
+    action: "分类普通文件编辑"
+    expected: "分类器返回放行"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_accept_edit"
+  - id: 04-MODE-04
+    initial: "bypassPermissions 模式，有强制确认工具"
+    action: "提交受保护动作"
+    expected: "权限检查返回 ask，而非放行"
+    runner: "pytest"
+    target: "tests/test_tool_api_permission_gate.py::test_always_confirmation_tool_stays_at_hitl_gate_in_bypass_mode"
+  - id: 04-MODE-05
+    initial: "plan 模式有非只读工具请求"
+    action: "调用写工具"
+    expected: "路由拒绝，并返回计划模式只读错误码"
+    runner: "pytest"
+    target: "tests/test_plan_policy.py::test_router_denies_write_in_plan_mode"
+  - id: 04-MODE-06
+    initial: "yolo 模式，使用无副作用的测试工具声明"
+    action: "判断高风险或强制确认动作"
+    expected: "分类结果允许，测试工具无真实执行"
+    runner: "pytest"
+    target: "tests/test_yolo_permission_mode.py::test_yolo_allows_high_and_always_confirmation_tools"
+  - id: 04-MODE-07
+    initial: "请求从直接工具 HTTP 入口绕过会话确认流程"
+    action: "提交一个本应确认的工具"
+    expected: "返回待授权错误，分发未发生"
+    runner: "pytest"
+    target: "tests/test_tool_api_permission_gate.py::test_http_tool_route_returns_confirmation_required_without_dispatch"
+  - id: 04-COMMAND-01
+    initial: "给出允许列表里的只读命令"
+    action: "执行命令策略判断"
+    expected: "判为可自动放行"
+    runner: "pytest"
+    target: "tests/test_tool_api_permission_gate.py::test_simple_allowlisted_command_remains_low_risk"
+  - id: 04-COMMAND-02
+    initial: "测试输入含多个命令片段，仅调用分类器"
+    action: "执行命令策略判断"
+    expected: "禁止自动放行"
+    runner: "pytest"
+    target: "tests/test_tool_api_permission_gate.py::test_compound_or_shell_control_commands_are_not_low_risk"
+  - id: 04-COMMAND-03
+    initial: "给允许的命令附带受限输出参数，仅调用分类器"
+    action: "执行命令策略判断"
+    expected: "禁止自动放行"
+    runner: "pytest"
+    target: "tests/test_tool_api_permission_gate.py::test_safe_git_prefix_with_output_or_helper_option_is_not_low_risk"
+  - id: 04-APPROVAL-01
+    initial: "已触发待确认的测试工具"
+    action: "查看暂停事件和持久化审批"
+    expected: "待确认调用和快照存在，未标成完成"
+    runner: "pytest"
+    target: "tests/test_recovery_runtime.py::test_hitl_confirmation_persists_pending_approvals_and_snapshot"
+  - id: 04-APPROVAL-02
+    initial: "同一运行有两个独立待审批调用"
+    action: "批准其中一个"
+    expected: "只消费该调用审批，另一个仍挂起"
+    runner: "pytest"
+    target: "tests/test_recovery_runtime.py::test_allow_consumes_only_the_submitted_call"
+  - id: 04-APPROVAL-03
+    initial: "调用已处于待确认，测试副作用计数为零"
+    action: "用户拒绝调用"
+    expected: "调用不执行，计数保持为零"
+    runner: "pytest"
+    target: "tests/test_mcp_agent_integration.py::test_deny_and_stop_never_execute[deny]"
+  - id: 04-APPROVAL-04
+    initial: "审批绑定到原调用 ID 和参数"
+    action: "提交不匹配的调用"
+    expected: "恢复接口拒绝，工具未分发"
+    runner: "pytest"
+    target: "tests/test_resume_confirmation_call_binding.py::test_resume_api_rejects_call_id_that_differs_from_current_pending_call"
+  - id: 04-APPROVAL-05
+    initial: "某个审批已用于成功恢复"
+    action: "重发原审批"
+    expected: "只能消费一次，重发被拒绝"
+    runner: "pytest"
+    target: "tests/test_recovery_runtime.py::test_pending_approval_is_consumed_once"
+  - id: 04-APPROVAL-06
+    initial: "待确认审批已过有效时间"
+    action: "尝试消费审批"
+    expected: "审批未消费，记录正式进入 expired"
+    runner: "pytest"
+    target: "tests/test_recovery_runtime.py::test_expired_pending_approval_is_not_consumed"
+  - id: 04-SKILL-01
+    initial: "仓库存在一个 enabled 技能包"
+    action: "以自动模式获取使用目录"
+    expected: "目录显示元数据且尚未读取完整正文"
+    runner: "pytest"
+    target: "tests/test_skill_runtime_review.py::test_auto_catalog_is_metadata_only"
+  - id: 04-SKILL-02
+    initial: "隔离仓库有可手动加载的技能和资源"
+    action: "通过加载及资源读取工具读取"
+    expected: "返回选定正文与资源及可核对证据"
+    runner: "pytest"
+    target: "tests/test_skill_runtime_review.py::test_tools_load_body_and_resource_with_safe_evidence"
+  - id: 04-SKILL-03
+    initial: "已安装普通技能，运行模式 off"
+    action: "创建目录与加载尝试"
+    expected: "普通旧包不可见，也不能按 ID 读取"
+    runner: "pytest"
+    target: "tests/test_skill_runtime_review.py::test_off_mode_hides_catalog_and_only_loads_explicitly_imported_skills"
+  - id: 04-SKILL-04
+    initial: "先有可用技能，随后停用"
+    action: "再次读取该技能"
+    expected: "读取拒绝，旧快照无法继续读取"
+    runner: "pytest"
+    target: "tests/test_skill_runtime_review.py::test_disabled_changed_and_unknown_packages_are_not_read"
+  - id: 04-SKILL-05
+    initial: "带固定提交的本地模拟 GitHub 包"
+    action: "执行导入流程"
+    expected: "安装到指定范围且加载固定版本"
+    runner: "pytest"
+    target: "tests/test_skills_native_agent.py::test_toolnode_real_github_importer_uses_scoped_repository_and_loads_snapshot"
+  - id: 04-MCP-01
+    initial: "本地启动仓库的 stdio 假服务器"
+    action: "初始化并发现工具"
+    expected: "与声明的 echo 和 add 工具完成协商，非法参数须被拒绝"
+    runner: "pytest"
+    target: "tests/test_mcp_communication.py::test_real_stdio_echo_add_concurrency_and_strict_schema_validation"
+  - id: 04-MCP-02
+    initial: "已注册 MCP 测试工具并有对应待确认调用"
+    action: "匹配调用授权后恢复"
+    expected: "工具确实执行且每个许可只消费一次"
+    runner: "pytest"
+    target: "tests/test_mcp_agent_integration.py::test_actual_toolnode_binds_call_ids_and_consumes_each_grant_once"
+  - id: 04-MCP-03
+    initial: "假服务器收到了请求但不在期限内回复"
+    action: "等待本次调用期限"
+    expected: "报告超时和未知结果，调用不重放"
+    runner: "pytest"
+    target: "tests/test_mcp_communication.py::test_timeout_is_not_replayed_and_marks_result_unknown"
+  - id: 04-MCP-04
+    initial: "批准绑定既有 MCP 实例，随后替换该实例"
+    action: "尝试向新实例使用旧批准"
+    expected: "拒绝旧许可且不消费合法授权"
+    runner: "pytest"
+    target: "tests/test_mcp_agent_integration.py::test_tampering_and_replacement_do_not_consume_the_valid_grant"

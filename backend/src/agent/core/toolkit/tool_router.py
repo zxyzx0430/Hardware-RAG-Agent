@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -69,7 +70,11 @@ OUTPUT_TRUNCATE_THRESHOLD: int = 8000
 _TRUNCATE_SUFFIX: str = "...(已截断，完整数据见 data)"
 
 # Result-dict keys lifted into envelope.metadata instead of envelope.data.
-_LIFTED_RESULT_KEYS: tuple[str, ...] = ("output", "kb_coverage_hint", "reranker")
+_LIFTED_RESULT_KEYS: tuple[str, ...] = ("output", "kb_coverage_hint", "reranker", "retrieval_timing")
+
+# Tools phrase failures as "Error: ..." or "Error reading file: ...". Prose that
+# merely starts with the word (e.g. "Error handling notes") must not match.
+_ERROR_OUTPUT_RE = re.compile(r"^Error(?::\s|\s+(?:reading|writing|opening|failed|not)\b)")
 
 # ═══════════════════════════════════════════
 # Module-level registry
@@ -432,15 +437,45 @@ def _build_envelope(
     return _success_envelope(state, result or {})
 
 
+def _result_reports_failure(result: dict[str, Any]) -> str | None:
+    """Return an error code when the tool's own result says it failed.
+
+    Some tools signal failure by returning ``{"error": ...}`` or an
+    ``"Error: ..."`` output instead of raising. Treating those as success makes
+    the agent believe a missing file was read or a fetch succeeded.
+    """
+    error = result.get("error")
+    if isinstance(error, str) and error.strip():
+        return error.strip()
+    if isinstance(error, dict):
+        code = error.get("code") or error.get("message")
+        if isinstance(code, str) and code.strip():
+            return code.strip()
+    output = result.get("output")
+    if isinstance(output, str) and _ERROR_OUTPUT_RE.match(output):
+        rest = output.split(":", 1)[-1].strip() if ":" in output else output
+        return rest or "tool_error"
+    if result.get("success") is False:
+        return "tool_reported_failure"
+    return None
+
+
 def _success_envelope(
     state: _DispatchState, result: dict[str, Any]
 ) -> ToolResultEnvelope:
-    """Build a success envelope from execute's result dict.
+    """Build an envelope from execute's result dict.
 
-    Extracts `kb_coverage_hint` (populated by search_docs) and the `reranker`
-    load status from the result dict into envelope.metadata. All other
-    non-`output` keys flow into `data`.
+    A result that carries ``error`` / ``success: false`` / an ``"Error: ..."``
+    output is a failure, not a success with an error string inside it.
     """
+    failure = _result_reports_failure(result)
+    if failure is not None:
+        return _error_envelope(
+            state,
+            "TOOL_REPORTED_ERROR",
+            failure,
+            "工具返回了错误结果；不要把它当作已成功执行。",
+        )
     data = {
         k: v for k, v in result.items() if k not in _LIFTED_RESULT_KEYS
     } or None
@@ -453,6 +488,7 @@ def _success_envelope(
             state,
             result.get("kb_coverage_hint"),
             _reranker_payload(result.get("reranker")),
+            _reranker_payload(result.get("retrieval_timing")),
         ),
     )
 
@@ -532,6 +568,7 @@ def _metadata(
     state: _DispatchState,
     hint: str | None = None,
     reranker: dict[str, Any] | None = None,
+    retrieval_timing: dict[str, Any] | None = None,
 ) -> ResultMetadata:
     """Build ResultMetadata with elapsed time + optional lifted result fields."""
     return ResultMetadata(
@@ -540,6 +577,7 @@ def _metadata(
         call_id=state.call_id,
         kb_coverage_hint=hint,
         reranker=reranker,
+        retrieval_timing=retrieval_timing,
     )
 
 

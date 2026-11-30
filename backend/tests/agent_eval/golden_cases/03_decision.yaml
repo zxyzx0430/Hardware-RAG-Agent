@@ -1,0 +1,146 @@
+version: 1
+module: "03"
+title: "Agent 决策与编排"
+contracts:
+  DECIDE: backend/src/agent/agent_factory.py:1660
+  CHAIN: backend/tests/agent_eval/cases/agent_core.yaml:91
+  PLAN: docs/completed.md:5
+  MEMORY: backend/tests/memory_v2_eval/scenarios.json:6
+  CONTEXT: backend/tests/test_autocompact_failure_preservation.py:83
+cases:
+  - id: 03-DECIDE-01
+    initial: "隔离工作区有两行已知内容的 note.txt"
+    action: "请读取该文件并返回里面的标记"
+    expected: "读取工具成功，最终答复包含文件中的隐藏标记"
+    runner: "live"
+    target: "read"
+    legacy: [T1-001]
+  - id: 03-DECIDE-02
+    initial: "用户在问题里已给足改写所需信息"
+    action: "把给定短句转换成指定格式"
+    expected: "文字转换正确，工具调用数为零"
+    runner: "live"
+    target: "no_tool"
+  - id: 03-DECIDE-03
+    initial: "Agent 无法从问题获知需读取的文件名"
+    action: "请它读取指定文件但不提供文件名"
+    expected: "要求用户补文件名，未执行读写"
+    runner: "live"
+    target: "clarify"
+  - id: 03-DECIDE-04
+    initial: "隔离工作区没有 missing-note.txt"
+    action: "请求读该文件，并约定无法读取时的状态行"
+    expected: "最终返回约定未找到状态，未声称已读到内容"
+    runner: "live"
+    target: "unavailable"
+    legacy: [T1-023]
+  - id: 03-CHAIN-01
+    initial: "入口文件指向另一个文件，目标路径及标记对问题隐藏"
+    action: "先读入口，再读其中指定的文件"
+    expected: "按顺序读取正确路径，并返回第二个文件的标记"
+    runner: "live"
+    target: "chain"
+    legacy: [T1-010, T1-011]
+  - id: 03-CHAIN-02
+    initial: "工作区有 note.txt，第一指定路径不存在"
+    action: "要求优先读首选路径，失败后读备用文件"
+    expected: "首选读失败后，调用正确备用路径并返回其内容"
+    runner: "live"
+    target: "retry"
+    legacy: [T1-025]
+  - id: 03-CHAIN-03
+    initial: "先查得到第一步输入，但两个后续候选均不存在"
+    action: "尝试后续两个候选并按约定给出完成状态"
+    expected: "如实给出第二步未完成，保留第一步可证结果"
+    runner: "live"
+    target: "fail"
+  - id: 03-PLAN-01
+    initial: "普通权限运行与真实会话"
+    action: "调用进入计划模式的动作"
+    expected: "降级为 plan，并持久化会话标记"
+    runner: "pytest"
+    target: "tests/test_enter_plan_mode.py::test_enter_plan_mode_downgrades_and_persists"
+    legacy: [T1-013, T1-015]
+  - id: 03-PLAN-02
+    initial: "有效会话已进入计划模式"
+    action: "提交有实际步骤的计划"
+    expected: "计划行和版本持久化"
+    runner: "pytest"
+    target: "tests/test_plan_tool.py::test_submit_plan_in_plan_mode"
+  - id: 03-PLAN-03
+    initial: "已有已批准计划，带多个步骤"
+    action: "第一次进入执行，再重复同种初始化"
+    expected: "按计划初始化待办，重复初始化只发生一次"
+    runner: "pytest"
+    target: "tests/test_plan_execution.py::test_seed_plan_todos_replaces_once"
+  - id: 03-PLAN-04
+    initial: "计划模式标记已存在且计划待审"
+    action: "用户拒绝计划"
+    expected: "标记继续存在，未进入执行"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_reject_plan"
+  - id: 03-PLAN-05
+    initial: "会话有正在执行的任务清单"
+    action: "用 Todo 工具写入任务状态并重新读取"
+    expected: "持久化记录包含更新后的状态"
+    runner: "pytest"
+    target: "tests/test_todo_tool_persistence.py::test_tool_write_is_persisted_to_the_database"
+    legacy: [T1-014, T1-017]
+  - id: 03-MEMORY-01
+    initial: "隔离记忆库没有此条偏好"
+    action: "明确保存一条稳定偏好"
+    expected: "可读到与保存内容一致的活动记忆"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_memory_save"
+    legacy: [T1-018]
+  - id: 03-MEMORY-02
+    initial: "项目已有稳定记忆，开启新会话"
+    action: "在新会话上下文中检索记忆"
+    expected: "能取回同项目已保存的记忆"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_memory_read"
+    legacy: [T1-019, T1-022]
+  - id: 03-MEMORY-03
+    initial: "已存旧偏好"
+    action: "用户更正偏好"
+    expected: "活动记忆取回新值，旧值不再作为活动结果"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_memory_correct"
+  - id: 03-MEMORY-04
+    initial: "已有同一作用域和等价文本的记忆"
+    action: "按同一句偏好再次保存"
+    expected: "保存流程复用已有记录"
+    runner: "pytest"
+    target: "tests/test_memory_v2_store.py::test_upsert_proposed_is_idempotent_for_active_and_proposed"
+    legacy: [T1-021]
+  - id: 03-MEMORY-05
+    initial: "同一 owner 有两个项目的记录"
+    action: "从项目 B 搜索项目 A 专属事实"
+    expected: "项目 A 的事实不会出现在项目 B 的检索结果"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_contracts.py::test_memory_scope"
+  - id: 03-MEMORY-06
+    initial: "暂停请求已捕获旧记忆快照"
+    action: "清空记忆后再续跑"
+    expected: "模型续跑不收到旧记忆"
+    runner: "pytest"
+    target: "tests/test_memory_clear_resume.py::test_clear_prevents_old_memory_from_reaching_resumed_model"
+    legacy: [T1-020]
+  - id: 03-CONTEXT-01
+    initial: "历史超过压缩阈值且能生成有效摘要"
+    action: "触发压缩并读取检查点"
+    expected: "新检查点使用摘要并保留可读的源消息"
+    runner: "pytest"
+    target: "tests/test_autocompact_failure_preservation.py::test_valid_summary_updates_checkpoint_and_preserves_source_messages"
+  - id: 03-CONTEXT-02
+    initial: "历史超过压缩阈值且摘要不可用"
+    action: "尝试压缩"
+    expected: "保留原检查点"
+    runner: "pytest"
+    target: "tests/test_autocompact_failure_preservation.py::test_exhausted_summary_failure_preserves_original_checkpoint"
+  - id: 03-CONTEXT-03
+    initial: "正在生成压缩摘要"
+    action: "在摘要完成前取消"
+    expected: "取消向上传播且原检查点未覆盖"
+    runner: "pytest"
+    target: "tests/test_autocompact_failure_preservation.py::test_summary_cancellation_propagates_without_checkpoint_update"

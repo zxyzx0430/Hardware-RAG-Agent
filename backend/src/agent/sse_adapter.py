@@ -333,6 +333,7 @@ async def stream_agent_to_sse(
     queue_registered = False
     event_context = ExitStack()
     outcome = "error"
+    last_model_snapshot = None
     error_type: str | None = None
     try:
         state = init_stream_state(
@@ -396,6 +397,10 @@ async def stream_agent_to_sse(
             )
         try:
             async for sse in agent_stream:
+                snapshot = timing.model_timing_snapshot()
+                if snapshot != last_model_snapshot:
+                    yield sse_event("model_timing", snapshot)
+                    last_model_snapshot = snapshot
                 timing.observe_sse(sse)
                 yield sse
         finally:
@@ -406,6 +411,10 @@ async def stream_agent_to_sse(
         )
         try:
             async for sse in resume_stream:
+                snapshot = timing.model_timing_snapshot()
+                if snapshot != last_model_snapshot:
+                    yield sse_event("model_timing", snapshot)
+                    last_model_snapshot = snapshot
                 timing.observe_sse(sse)
                 yield sse
         finally:
@@ -417,6 +426,9 @@ async def stream_agent_to_sse(
     except BaseException as exc:
         outcome = "error"
         error_type = type(exc).__name__
+        snapshot = timing.model_timing_snapshot()
+        if snapshot != last_model_snapshot:
+            yield sse_event("model_timing", snapshot)
         raise
     finally:
         try:
@@ -425,6 +437,7 @@ async def stream_agent_to_sse(
             if queue_registered:
                 unregister_queue(session_id, state["tool_event_queue"])
             timing.finish(outcome, error_type=error_type)
+    yield sse_event("model_timing", timing.model_timing_snapshot())
     usage = state.get("usage")
     if (not state.get("usage_event_count")
             and isinstance(usage, dict) and any(usage.get(key, 0) for key in (

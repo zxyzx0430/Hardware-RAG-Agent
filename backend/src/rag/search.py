@@ -92,7 +92,22 @@ async def search_docs_core(
         检索结果列表，元素结构见 kb_manager.search_all_enabled 返回值。
         失败时返回空列表（不抛异常，调用方需检查长度）。
     """
+    from src.rag.timing import elapsed_ms as timing_ms, retrieval_timing
+    timing = retrieval_timing.get()
+    start_time = time.perf_counter()
+    try:
+        return await _search_docs_impl(query, top_k, kb_ids, threshold, doc_filter)
+    finally:
+        if timing is not None:
+            timing["total_ms"] = timing_ms(start_time)
+
+
+async def _search_docs_impl(query, top_k, kb_ids, threshold, doc_filter):
+    from src.rag.timing import elapsed_ms as timing_ms, retrieval_timing
+    timing = retrieval_timing.get()
     if not query or not query.strip():
+        if timing is not None:
+            timing["status"] = "skipped"
         logger.debug("[search_docs_core] empty query, skip")
         return []
 
@@ -110,27 +125,45 @@ async def search_docs_core(
         if not callable(signature_provider):
             logger.warning("[search_docs_core] freshness signature unavailable; dropping retrieval")
             return []
+        def read_signature():
+            started = time.perf_counter()
+            if timing is not None:
+                timing["signature_status"] = "failed"
+            try:
+                value = signature_provider(kb_ids)
+                if value is None:
+                    raise ValueError("freshness signature is empty")
+                hash(value)
+                if timing is not None:
+                    timing["signature_status"] = "completed"
+                return value
+            finally:
+                if timing is not None:
+                    timing["signature_ms"] = round((timing["signature_ms"] or 0.0) + timing_ms(started), 3)
+                    timing["signature_checks"] += 1
+
         try:
-            signature = signature_provider(kb_ids)
-            if signature is None:
-                raise ValueError("freshness signature is empty")
-            hash(signature)
+            signature = read_signature()
         except Exception as e:
             logger.warning("[search_docs_core] cannot verify source signature before retrieval: %s", e)
             return []
 
         key = _cache_key(query, kb_ids, top_k, threshold, doc_filter) + (signature,)
-        cached = _get_cached(key)
+        cache_start = time.perf_counter()
+        try:
+            cached = _get_cached(key)
+        finally:
+            if timing is not None:
+                timing["cache_lookup_ms"] = timing_ms(cache_start)
         if cached is not None:
             try:
-                current_signature = signature_provider(kb_ids)
-                if current_signature is None:
-                    raise ValueError("freshness signature is empty")
-                hash(current_signature)
+                current_signature = read_signature()
             except Exception as e:
                 logger.warning("[search_docs_core] cannot revalidate cached source signature: %s", e)
                 return []
             if current_signature != signature:
+                if timing is not None:
+                    timing["signature_status"] = "changed"
                 logger.info("[search_docs_core] cache hit dropped because source signature changed")
                 return []
             elapsed_ms = int((time.perf_counter() - start_time) * _MS_PER_SECOND)
@@ -144,8 +177,12 @@ async def search_docs_core(
                 elapsed_ms, len(cached), query[:_LOG_QUERY_TRUNCATE],
             )
             _observe_rag_retrieval(elapsed_seconds)
+            if timing is not None:
+                timing.update(status="completed", cache_hit=True)
             return cached
 
+        if timing is not None:
+            timing["cache_hit"] = False
         results = await kb_manager.search_all_enabled(
             query, k=top_k, kb_ids=kb_ids, score_threshold=threshold,
             doc_filter=doc_filter,
@@ -156,14 +193,13 @@ async def search_docs_core(
             f"found={len(results)}"
         )
         try:
-            current_signature = signature_provider(kb_ids)
-            if current_signature is None:
-                raise ValueError("freshness signature is empty")
-            hash(current_signature)
+            current_signature = read_signature()
         except Exception as e:
             logger.warning("[search_docs_core] cannot verify source signature after retrieval: %s", e)
             return []
         if current_signature != signature:
+            if timing is not None:
+                timing["signature_status"] = "changed"
             logger.info("[search_docs_core] retrieval batch dropped because source signature changed")
             return []
 
@@ -175,6 +211,8 @@ async def search_docs_core(
             elapsed_ms, len(results), query[:_LOG_QUERY_TRUNCATE],
         )
         _observe_rag_retrieval(elapsed_seconds)
+        if timing is not None:
+            timing["status"] = "completed"
         return results
     except Exception as e:
         logger.warning(f"[search_docs_core] 检索失败: {e}")

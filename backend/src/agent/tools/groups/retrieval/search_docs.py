@@ -126,10 +126,18 @@ class SearchDocsTool(ToolSpec):
 
         query = args.get("query", "")
         doc_filter = args.get("doc_filter", "")
-        results = await search_docs_core(
-            query, self._top_k, self._kb_ids, self._threshold, doc_filter,
-        )
-        return _build_search_result(results, ctx)
+        from src.rag.timing import new_retrieval_timing, retrieval_timing
+        timing = new_retrieval_timing()
+        token = retrieval_timing.set(timing)
+        try:
+            results = await search_docs_core(
+                query, self._top_k, self._kb_ids, self._threshold, doc_filter,
+            )
+        finally:
+            retrieval_timing.reset(token)
+        result = _build_search_result(results, ctx)
+        result["retrieval_timing"] = timing
+        return result
 
 
 def _sha256_utf8_text(value: str) -> str | None:

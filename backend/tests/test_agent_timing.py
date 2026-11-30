@@ -67,7 +67,7 @@ async def _no_resume(*_args, **_kwargs):
 
 
 @pytest.mark.asyncio
-async def test_agent_stream_logs_model_timing_without_payload_or_sse_changes(
+async def test_agent_stream_emits_model_timing_without_payload(
     monkeypatch, caplog,
 ):
     monkeypatch.setattr(
@@ -99,7 +99,16 @@ async def test_agent_stream_logs_model_timing_without_payload_or_sse_changes(
     assert by_event["model_call_end"]["duration_ms"] >= 0
     assert by_event["model_call_end"]["first_output_ms"] >= 0
     assert by_event["request_end"]["outcome"] == "completed"
-    assert [payload["type"] for payload in _event_payloads(events)] == ["text"]
+    payloads = _event_payloads(events)
+    assert [payload["type"] for payload in payloads] == ["model_timing", "text", "model_timing"]
+    timing = payloads[-1]
+    assert timing["clock"] == "server_perf_counter"
+    assert timing["callback_configured"] is True
+    assert len(timing["calls"]) == 1
+    assert timing["calls"][0]["status"] == "complete"
+    assert timing["calls"][0]["duration_ms"] >= 0
+    assert "PRIVATE_MODEL_TOKEN" not in json.dumps(timing)
+    assert "PRIVATE_ANSWER_MARKER" not in json.dumps(timing)
     assert "agent_timing" not in "\n".join(events)
     assert "PRIVATE_MODEL_TOKEN" not in caplog.text
     assert "PRIVATE_ANSWER_MARKER" not in caplog.text
@@ -133,3 +142,18 @@ async def test_agent_stream_records_safe_error_and_closes_model_call(monkeypatch
     assert by_event["request_end"]["error_type"] == "RuntimeError"
     assert "PRIVATE_PARTIAL_MARKER" not in caplog.text
     assert "PRIVATE_ERROR_MARKER" not in caplog.text
+
+
+def test_model_timing_snapshot_preserves_incomplete_and_error_without_content():
+    from src.agent.telemetry import AgentRequestTiming, AgentTimingCallback
+    timing = AgentRequestTiming()
+    callback = AgentTimingCallback(timing)
+    callback.on_chat_model_start({}, [["PRIVATE_PROMPT"]], run_id="one")
+    snapshot = timing.model_timing_snapshot()
+    assert snapshot["calls"][0]["status"] == "incomplete"
+    assert snapshot["calls"][0]["duration_ms"] is None
+    callback.on_llm_error(RuntimeError("PRIVATE_ERROR"), run_id="one")
+    snapshot = timing.model_timing_snapshot()
+    assert snapshot["calls"][0]["status"] == "error"
+    assert snapshot["calls"][0]["duration_ms"] >= 0
+    assert "PRIVATE" not in json.dumps(snapshot)

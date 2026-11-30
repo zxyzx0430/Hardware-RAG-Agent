@@ -30,11 +30,11 @@ def test_registered_model_is_tightened_by_explicit_override():
 
 def test_unknown_model_uses_conservative_default_without_override():
     budget = resolve_context_budget("vendor/custom-model")
-    assert budget.model_window == DEFAULT_CONTEXT_WINDOW == 32768
-    assert budget.effective_window == 32768
+    assert budget.model_window == DEFAULT_CONTEXT_WINDOW == 262144
+    assert budget.effective_window == 262144
     assert budget.output_tokens == 4096
     assert budget.budget_source == "conservative_default"
-    assert get_context_window("vendor/custom-model") == 32768
+    assert get_context_window("vendor/custom-model") == 262144
 
 
 def test_unknown_model_honors_explicit_override_up_to_hard_cap():

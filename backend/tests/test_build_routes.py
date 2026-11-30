@@ -11,6 +11,7 @@ Covers:
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -152,6 +153,8 @@ class TestBuildEndpoint:
         assert done["type"] == "done"
         assert done["success"] is False
         assert done["error"]["code"] == "COMPILE_FAILED"
+        assert any(event.get("type") == "compile_log" and "error: 'foo' undeclared" in event.get("line", "") for event in events)
+        assert all("build_id" not in event for event in events)
 
 
 # ═══════════════════════════════════════════
@@ -250,7 +253,8 @@ class TestUploadEndpoint:
     def test_upload_with_binary_path(self, client):
         """POST /api/upload with a server build id calls upload only."""
         calls = {"compile": 0, "upload": 0}
-        build_id = _register_build()
+        binary_path = ".build/tmp/abc/.pio/build/esp32s3/firmware.bin"
+        build_id = _register_build(binary_path)
 
         async def fake_compile(req):
             calls["compile"] += 1
@@ -258,6 +262,8 @@ class TestUploadEndpoint:
 
         async def fake_upload(req):
             calls["upload"] += 1
+            assert Path(req.binary_path).resolve() == Path(binary_path).resolve()
+            assert req.port == "COM3"
             async for ev in _fake_upload_success(req):
                 yield ev
 

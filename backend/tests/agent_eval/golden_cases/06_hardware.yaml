@@ -1,0 +1,130 @@
+version: 1
+module: "06"
+title: "硬件工作台"
+contracts:
+  DEVICE: docs/api-contract.md:918
+  BUILD: docs/api-contract.md:974
+  FLASH: docs/api-contract.md:1024
+  SERIAL: docs/api-contract.md:1152
+  PIN: docs/api-contract.md:942
+cases:
+  - id: 06-DEVICE-01
+    initial: "模拟系统枚举一个 USB 串口"
+    action: "请求扫描"
+    expected: "返回对应端口和描述"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_device_present"
+  - id: 06-DEVICE-02
+    initial: "模拟系统没有串口"
+    action: "请求扫描"
+    expected: "设备列表为空"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_device_empty"
+  - id: 06-BUILD-01
+    initial: "合成代码与可成功产出固件的编译器替身"
+    action: "调用编译接口"
+    expected: "成功终态带可用构建标识"
+    runner: "pytest"
+    target: "tests/test_build_routes.py::TestBuildEndpoint::test_build_endpoint_success"
+  - id: 06-BUILD-02
+    initial: "替身编译器返回语法错误"
+    action: "调用编译接口"
+    expected: "返回编译失败与诊断，不发放构建标识"
+    runner: "pytest"
+    target: "tests/test_build_routes.py::TestBuildEndpoint::test_build_endpoint_failed"
+  - id: 06-BUILD-03
+    initial: "编译子进程超时的测试替身"
+    action: "调用编译接口"
+    expected: "终态错误为 COMPILE_TIMEOUT"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_compile_timeout"
+  - id: 06-BUILD-04
+    initial: "烧录平台不在支持列表中；非空板型由 PlatformIO 校验"
+    action: "初始化合成固件烧录"
+    expected: "返回 UNSUPPORTED_BOARD"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_unsupported_board"
+  - id: 06-BUILD-05
+    initial: "测试环境没有 PlatformIO 可执行文件"
+    action: "请求编译"
+    expected: "返回 PIO_NOT_INSTALLED"
+    runner: "pytest"
+    target: "tests/test_pio_runner.py::TestCompileFirmware::test_compile_firmware_pio_not_installed"
+  - id: 06-FLASH-01
+    initial: "有效构建标识和可用模拟端口"
+    action: "请求烧录"
+    expected: "替身接到该固件与端口，返回成功终态"
+    runner: "pytest"
+    target: "tests/test_build_routes.py::TestUploadEndpoint::test_upload_with_binary_path"
+  - id: 06-FLASH-02
+    initial: "构建标识不存在"
+    action: "请求烧录"
+    expected: "返回 BUILD_NOT_FOUND，无烧录动作"
+    runner: "pytest"
+    target: "tests/test_build_routes.py::TestUploadEndpoint::test_upload_unknown_build_id_returns_error_sse"
+  - id: 06-FLASH-03
+    initial: "客户端提供了任意固件路径"
+    action: "提交模拟烧录请求"
+    expected: "接口拒收客户端路径，无烧录动作"
+    runner: "pytest"
+    target: "tests/test_build_routes.py::TestUploadEndpoint::test_upload_rejects_client_binary_path_and_code"
+  - id: 06-FLASH-04
+    initial: "有效构建标识指向测试固件，目标端口未枚举"
+    action: "请求烧录"
+    expected: "返回 PORT_NOT_FOUND"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_port_missing"
+  - id: 06-FLASH-05
+    initial: "模拟端口已被第二个烧录持有"
+    action: "对该端口请求烧录"
+    expected: "返回 PORT_BUSY，拒绝第二个进程"
+    runner: "pytest"
+    target: "tests/test_build_routes.py::TestUploadEndpoint::test_upload_port_busy"
+  - id: 06-FLASH-06
+    initial: "目标端口可用，烧录进程模拟超时"
+    action: "请求烧录"
+    expected: "返回 UPLOAD_TIMEOUT 并释放端口占用"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_upload_timeout"
+  - id: 06-SERIAL-01
+    initial: "测试串口可读，具备一条固定日志"
+    action: "启动监视，读取日志后断开"
+    expected: "日志可见，断开清理连接"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_serial_lifecycle"
+  - id: 06-SERIAL-02
+    initial: "当前监视已替换为新连接"
+    action: "旧连接迟到关闭"
+    expected: "新连接仍注册且可以继续使用"
+    runner: "pytest"
+    target: "tests/test_serial_connection_ownership.py::test_old_connection_cannot_unregister_or_replace_new_connection"
+  - id: 06-SERIAL-03
+    initial: "烧录前在监视相同端口"
+    action: "计算烧录后的重连目标"
+    expected: "恢复原端口与原波特率"
+    runner: "vitest"
+    target: "src/components/workbench/serialReconnect.test.ts::restores the same active port and baud rate"
+  - id: 06-SERIAL-04
+    initial: "烧录前不存在活动监视"
+    action: "计算烧录后的重连目标"
+    expected: "不自动开启监视"
+    runner: "vitest"
+    target: "src/components/workbench/serialReconnect.test.ts::does not open monitoring if it was not connected before flashing"
+  - id: 06-PIN-01
+    initial: "测试分配只使用可用于输出的普通 GPIO"
+    action: "审计引脚"
+    expected: "无重复使用和启动绑带风险提示"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_pins_ok"
+  - id: 06-PIN-02
+    initial: "测试分配把同一个引脚赋给两个功能"
+    action: "用工具审计引脚列表"
+    expected: "报告两个功能及冲突引脚"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_pins_conflict"
+  - id: 06-PIN-03
+    initial: "使用 ESP32-S3 的启动绑带引脚作为输出"
+    action: "审计引脚"
+    expected: "返回对应引脚的启动风险提示"
+    runner: "pytest"
+    target: "tests/agent_eval/test_golden_hardware.py::test_pins_strap"
