@@ -8,6 +8,7 @@ ChromaDB 向量存储模块。
   - 持久化到本地磁盘
 """
 
+import json
 import uuid
 import logging
 import time
@@ -42,6 +43,24 @@ INITIAL_BACKOFF_S: float = 0.5
 # (AgentChunker on a 200KB doc can produce 8000+ chunks) hit this limit, so
 # sub-batches are split below this safe margin.
 CHROMA_BATCH_LIMIT: int = 5000
+
+
+def _flatten_metadata(metadata: dict) -> dict:
+    """Coerce metadata to the scalar types ChromaDB accepts.
+
+    ChromaDB rejects nested dicts and nested lists. Chunkers may attach rich
+    trace objects (e.g. ``agent_trace.token_usage``), so serialize those to
+    JSON strings instead of dropping the information.
+    """
+    flat: dict = {}
+    for key, value in metadata.items():
+        if value is None or isinstance(value, (str, int, float, bool)):
+            flat[key] = value
+        elif isinstance(value, (dict, list, tuple)):
+            flat[key] = json.dumps(value, ensure_ascii=False, default=str)
+        else:
+            flat[key] = str(value)
+    return flat
 
 # Transient exceptions worth retrying (connection/timeout/network).
 # Permanent errors (data format, dimension mismatch, auth) propagate immediately.
@@ -609,7 +628,7 @@ class HardwareVectorStore:
             "page_start": chunk.page_range[0],
             "page_end": chunk.page_range[1],
         })
-        return metadata
+        return _flatten_metadata(metadata)
 
     def _write_small_chunks(self, lc_docs: list, doc_id: str) -> int:
         """Write small chunks to ChromaDB, sub-batching past the Rust limit."""

@@ -306,7 +306,7 @@ samples:
     standard_answer: |
       通过 SCB->AIRCR 寄存器的 PRIGROUP 字段配置分组：
       - 对这类 4 位实现，STM32F4 HAL 的 NVIC_PRIORITYGROUP_4 编码为 PRIGROUP=3（3 << 8）：16 个抢占优先级、0 个子优先级。
-      - NVIC_PRIORITYGROUP_0 编码为 PRIGROUP=7（7 << 8）：0 个抢占优先级、4 个子优先级。
+      - NVIC_PRIORITYGROUP_0 编码为 PRIGROUP=7（7 << 8）：0 个抢占优先级、16 个子优先级。
       - 数值小 = 优先级高
       - USART1 抢占优先级 1 < TIM2 抢占优先级 2，所以 USART1 先执行并能抢占 TIM2
     reference_chunks:
