@@ -223,6 +223,10 @@ class RollingHistoryV2Conflict(ValueError):
     """An expected-head, pointer, or idempotency token conflicts with stored state."""
 
 
+class RollingHistoryV2NoActiveHead(RollingHistoryOwnerScopeError):
+    """A verified owner has not initialized an active V2 history."""
+
+
 class RollingHistoryV2MigrationRequired(ValueError):
     """A legacy v1 history or v2 namespace requires explicit migration."""
 
@@ -5514,6 +5518,16 @@ def read_rolling_history_v2_publication_snapshot(
     )
     active = _active_branch_pointer_result(active_read, "readback_confirmed")
     identity = get_rolling_history_owner_identity()
+    # Only a verified, genuinely unset pointer is normal for legacy/empty
+    # history. Missing or damaged data for a previously active pointer still
+    # fails in the indexed read above; an inconsistent active head fails below.
+    if (active.outcome == "readback_confirmed"
+            and active.pointer is not None and active.pointer.state == "unset"
+            and active.pointer.canonical_namespace_digest == identity.canonical_namespace_digest
+            and active.pointer.pointer_revision == 0
+            and active.pointer.branch_id is None and active.pointer.operation_id is None
+            and active.branch is None and active.head is None):
+        raise RollingHistoryV2NoActiveHead("Active rolling history head is not initialized")
     if (active.outcome != "readback_confirmed"
             or active.pointer is None or active.pointer.state != "active"
             or active.pointer.branch_id is None

@@ -270,14 +270,15 @@ async def autocompact_messages(
                 messages, early, recent, llm_client, cumulative, threshold,
             )
 
+        from app.api.rolling_revision_store import (
+            RollingHistoryV2CompactionSourceBindingResult,
+            RollingHistoryV2NoActiveHead,
+            read_rolling_history_v2_compaction_source_bindings,
+        )
         try:
             inherited_binding_hints = _recover_inherited_source_binding_hints(plan)
             if inherited_binding_hints is None:
                 return await _graph_only_fallback()
-            from app.api.rolling_revision_store import (
-                RollingHistoryV2CompactionSourceBindingResult,
-                read_rolling_history_v2_compaction_source_bindings,
-            )
             source_binding_result = read_rolling_history_v2_compaction_source_bindings(
                 source_message_ids=tuple(owner_message_ids),
                 archive_prefix_message_count=len(new_events),
@@ -286,6 +287,9 @@ async def autocompact_messages(
             if (type(source_binding_result) is not RollingHistoryV2CompactionSourceBindingResult
                     or len(source_binding_result.source_bindings) != len(new_events)):
                 return await _graph_only_fallback()
+        except RollingHistoryV2NoActiveHead:
+            logger.info("No active rolling-history head; using graph-only summary")
+            return await _graph_only_fallback()
         except Exception as exc:
             logger.exception(
                 "V3 compaction source binding unavailable; using graph-only summary: %s",
