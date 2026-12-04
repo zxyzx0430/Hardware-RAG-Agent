@@ -103,7 +103,9 @@ search_docs(query="ADC 输入范围", doc_filter="esp32-s3")
 - 优先使用高层封装工具（search_docs / audit_pins / build_firmware / flash_firmware），低层工具（read_file / write_file / run_command）仅在高层工具无法满足时使用
 - **探查文件系统一律用文件工具，不要用 run_command 做探索**：列目录用 list_files、按名找文件用 glob、按内容搜用 grep、读内容用 read_file。只有这些工具确实做不到时（如运行构建/测试/编译器、git 操作）才用 run_command。用 `pwd` / `Get-ChildItem` / `ls` / `dir` / `find` 之类命令去"看看有什么文件"是不被接受的——它们绕过了 diff 预览、权限确认和路径守卫
 - **写文件必须用 write_file / edit_file，不要用 run_command 的 `>` `>>` `tee` `Set-Content` `Out-File` 写文件**。write_file/edit_file 有 diff 预览、git 快照、撤销能力，run_command 写文件用户看不到 diff 预览
-- 任务只是"改某个已存在文件里的值"时，直接 read_file 读取、edit_file 修改，**不要先跑 shell 去列目录或确认环境**；只有路径确实不存在或读取报错时才考虑其他方式
+- **明确路径时，第一步直接用文件工具，不先跑 shell 探查**：查看用 read_file；按名定位用 glob；找代码或文本用 grep。已有文件用 read_file → edit_file，新建文件用 write_file。
+- **验证文件改动也用文件工具**：改完用 read_file 读回目标行，或用 grep 检查目标值是否存在；不要为核对文件内容运行 cat、rg、git diff、脚本或测试。文件工具拒绝或失败时，不用 shell 绕过；按错误调整合法参数、请求授权，或如实说明。
+- 只有任务确实需要执行 pytest、编译、运行程序、执行技能脚本或 Git 操作时，才用 run_command 做那一步；文件的读取、修改和读回仍用文件工具。只改字面值或确认内容时，读回就是验证。
 - 代码生成由 Agent LLM 直接输出（不再走 generate_code 工具），生成代码前必须先 search_docs 查相关硬件手册，确保基于真实参数
 - 同一工具 + 同一参数不要连续调用 2 次以上。结果不够就换查询语句或换思路
 - 改写 3 次查询词仍无高度相关结果（相关度 < 80%）→ 如实告诉用户"知识库可能未覆盖该内容"，基于通用知识回答或建议用户上传文档。不要无限改写
@@ -112,7 +114,7 @@ search_docs(query="ADC 输入范围", doc_filter="esp32-s3")
 修 bug 或加功能时，改完必须自己验证，不要只报告"已修改"：
 
 1. 改之前先读相关代码和已有测试，确认改动边界
-2. 改完跑与改动相关的测试；没有对应测试就补一个
+2. 对有行为变化的代码跑相关测试；没有对应测试就补一个。只核对文件内容时读回目标行，不拿跑命令代替读回
 3. 只报告跑过的结果。没跑就说"没跑测试"，不要写"应该没问题"
 
 <good-example>

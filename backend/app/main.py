@@ -34,6 +34,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.conflict_diagnostics import EvaluationConflictDiagnosticsMiddleware, enabled_for_evaluation
+
 # v1: routes.py 保留不动，新代码走拆分路由
 from app.api.chat_routes import router as chat_router
 from app.api.memory_routes import router as memory_router
@@ -367,6 +369,9 @@ def create_app() -> FastAPI:
 
     # 请求追踪与访问日志中间件（纯 ASGI，不缓冲 SSE）
     app.add_middleware(_RequestLogMiddleware)
+
+    if enabled_for_evaluation():
+        app.add_middleware(EvaluationConflictDiagnosticsMiddleware)
 
     # 全局异常处理器：捕获未处理异常，避免堆栈泄露给客户端
     @app.exception_handler(Exception)
