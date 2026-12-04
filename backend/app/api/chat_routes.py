@@ -3669,7 +3669,13 @@ async def _resume_event_generator_from_ctx(ctx: ResumeContext):
                     "usage": None,
                 })
             else:
-                yield sse_event("done", {"success": True, "usage": None})
+                terminal = {"success": True, "usage": None}
+                if ctx.req.run_id is not None:
+                    # Match the persisted /chat terminal contract so clients
+                    # can distinguish a finished resume from a paused one.
+                    # Preserve the legacy non-durable response shape.
+                    terminal["completed"] = True
+                yield sse_event("done", terminal)
     except Exception as exc:
         _clear_pending_request_snapshot(ctx.req.payload.session_id)
         yield _resume_error_event(exc, model=ctx.model)
