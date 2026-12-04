@@ -1575,7 +1575,10 @@ async def _run_agent_stream(
         compaction_source_message_ids = request_source_message_ids
         compaction_source_message_ids_out = [compaction_source_message_ids]
         # Pre-send history check uses the same output/framing-adjusted budget as the stream guard.
-        with bind_compaction_archive(snapshot.context_event_scope):
+        with (
+            bind_compaction_archive(snapshot.context_event_scope),
+            _owner_history_scope(snapshot.context_event_scope, authenticated_user),
+        ):
             async for sse in _check_and_compact_history(
                 effective_payload, creds, agent_input, context_budget,
                 request_snapshot=snapshot,
