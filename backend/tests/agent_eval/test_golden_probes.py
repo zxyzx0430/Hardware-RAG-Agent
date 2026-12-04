@@ -41,3 +41,12 @@ def test_percentiles_use_the_request_clock_and_observed_cache_state():
     assert summary["client.request_to_first_text"]["p50_ms"] == 25
     assert summary["search_docs.hit.total"]["n"] == 1
     assert "search_docs.hit.rerank" not in summary
+
+
+def test_percentiles_use_nearest_rank_and_report_small_samples():
+    summary = latency_summary([{"timing":{"total_ms":value}} for value in range(1,101)])
+    latency = summary["client.total"]
+    assert (latency["p50_ms"], latency["p90_ms"], latency["p95_ms"], latency["p99_ms"]) == (50,90,95,99)
+    assert latency["tail_sample_note"] is None
+    limited = latency_summary([{"timing":{"total_ms":5}}])["client.total"]
+    assert limited["tail_sample_note"] == "fewer than 100 observations"

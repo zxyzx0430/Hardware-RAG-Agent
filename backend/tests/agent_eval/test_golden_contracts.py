@@ -348,8 +348,8 @@ def test_list_tree(workspace):
     assert response.status_code == 200
     entries = response.json()["data"]["children"]
     types = {entry["name"]: entry["type"] for entry in entries}
-    assert types["note.txt"] == "file"
-    assert types["src"] == "directory"
+    assert len(entries) == 2
+    assert types == {"note.txt": "file", "src": "directory"}
 
 
 @pytest.mark.asyncio

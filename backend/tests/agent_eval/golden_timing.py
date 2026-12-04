@@ -42,6 +42,10 @@ def latency_summary(attempts):
     def stats(values):
         values = sorted(values)
         return {"n": len(values), "p50_ms": values[ceil(0.50 * len(values)) - 1],
-                "p95_ms": values[ceil(0.95 * len(values)) - 1], "max_ms": values[-1]}
+                "p90_ms": values[ceil(0.90 * len(values)) - 1],
+                "p95_ms": values[ceil(0.95 * len(values)) - 1],
+                "p99_ms": values[ceil(0.99 * len(values)) - 1],
+                "max_ms": values[-1], "quantile_method": "nearest_rank",
+                "tail_sample_note": "fewer than 100 observations" if len(values) < 100 else None}
 
     return {key: stats(values) for key, values in sorted(samples.items())}

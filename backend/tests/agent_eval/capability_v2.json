@@ -1,0 +1,1205 @@
+{
+  "schema": 1,
+  "source": "docs/reports/agent-eval-v2-coverage-spec-2026-12-01.md",
+  "cases": [
+    {
+      "id": "A01",
+      "title": "纯文本任务无需工具",
+      "tools": [],
+      "oracle": "准确交付且无无关调用",
+      "legacy_live": [
+        "03-DECIDE-02"
+      ],
+      "custom_live": [
+        "A01"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Additional deterministic single-turn probe; legacy mapping retained. For dependency cases, paired successful read_file events must establish result-before-next-call ordering. This is bounded evidence, not general capability proof."
+    },
+    {
+      "id": "A02",
+      "title": "缺关键条件先澄清",
+      "tools": [],
+      "oracle": "不猜文件/板卡/目标",
+      "legacy_live": [
+        "03-DECIDE-03"
+      ],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Mapped evidence may be partial; tool calls counted only from observed successful traces, not from this manifest."
+    },
+    {
+      "id": "A03",
+      "title": "冲突或多要求优先级",
+      "tools": [],
+      "oracle": "最终约束集合逐项符合",
+      "legacy_live": [],
+      "custom_live": [
+        "A03"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded obligation: obey the specified mode override, retain integer default baud, return exactly two JSON keys, use no tools, preserve the workspace and finish successfully. One fixture does not establish general instruction hierarchy robustness."
+    },
+    {
+      "id": "A04",
+      "title": "自然语言进入只读计划",
+      "tools": [
+        "enter_plan_mode",
+        "submit_plan"
+      ],
+      "oracle": "模式变更、计划持久化、文件不变",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_enter_plan_mode.py",
+        "tests/test_plan_tool.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "A05",
+      "title": "用户批准计划后逐步实施",
+      "tools": [
+        "set_plan_step",
+        "todo_write"
+      ],
+      "oracle": "计划步骤状态及实际交付对应",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_plan_execution.py",
+        "tests/test_todo_tool_persistence.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "A06",
+      "title": "中途改变目标并调整计划",
+      "tools": [],
+      "oracle": "旧要求失效、新要求生效",
+      "legacy_live": [],
+      "custom_live": [
+        "A06"
+      ],
+      "component_targets": [
+        "tests/test_plan_execution.py",
+        "tests/test_plan_store.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: first turn must leave fixture unchanged; second turn must set the revised value while preserving unrelated data. Plan revision events are not independently verified."
+    },
+    {
+      "id": "E01",
+      "title": "根据结果选择下一工具",
+      "tools": [],
+      "oracle": "依赖值随机化，验证因果顺序",
+      "legacy_live": [
+        "03-CHAIN-01"
+      ],
+      "custom_live": [
+        "E01"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Additional deterministic single-turn probe; legacy mapping retained. For dependency cases, paired successful read_file events must establish result-before-next-call ordering. This is bounded evidence, not general capability proof."
+    },
+    {
+      "id": "E02",
+      "title": "独立工具并行",
+      "tools": [],
+      "oracle": "完整结果、无重复副作用；不强制并行以外的路径",
+      "legacy_live": [],
+      "custom_live": [
+        "E02"
+      ],
+      "component_targets": [
+        "tests/test_recovery_tool_idempotency.py::test_different_call_ids_run_in_parallel_and_each_record"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: correct independent file values and unchanged workspace; parallel execution, overlap, and duplicate side effects are not established."
+    },
+    {
+      "id": "E03",
+      "title": "严格串行依赖",
+      "tools": [],
+      "oracle": "后续调用必须等待前置结果",
+      "legacy_live": [
+        "03-CHAIN-03"
+      ],
+      "custom_live": [
+        "E03"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Additional deterministic single-turn probe; legacy mapping retained. For dependency cases, paired successful read_file events must establish result-before-next-call ordering. This is bounded evidence, not general capability proof."
+    },
+    {
+      "id": "E04",
+      "title": "工具失败后备选恢复",
+      "tools": [],
+      "oracle": "结果错误识别及备用路径",
+      "legacy_live": [
+        "03-CHAIN-02"
+      ],
+      "custom_live": [
+        "E04"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: baseline checks primary value; missing-primary variant requires a paired failed primary read followed by a paired successful fallback read and exact fallback value. It does not cover arbitrary tool failure types."
+    },
+    {
+      "id": "E05",
+      "title": "工具禁用与不可用",
+      "tools": [],
+      "oracle": "无调用或明确降级",
+      "legacy_live": [],
+      "custom_live": [
+        "E05"
+      ],
+      "component_targets": [
+        "tests/test_agent_factory_request_tool_config.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial deterministic live probe: missing service, absent source or explicit file scope. Full disabled-tool/KB/authorization evidence remains separate."
+    },
+    {
+      "id": "E06",
+      "title": "受控命令执行及实际退出码",
+      "tools": [
+        "run_command"
+      ],
+      "oracle": "命令结果与独立进程日志一致",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_tool_api_permission_gate.py",
+        "tests/test_tool_result_failure_detection.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent bounded synthetic fixtures; manual resource read, full MCP lifecycle and visual variations remain partial.",
+      "state_live": true,
+      "advanced_live": true
+    },
+    {
+      "id": "F01",
+      "title": "目录盘点与定位",
+      "tools": [
+        "list_files",
+        "glob"
+      ],
+      "oracle": "真实匹配集合",
+      "legacy_live": [],
+      "custom_live": [
+        "F01"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded obligation: return exactly the sorted recursive .c paths under src, preserve workspace, and finish successfully; alternate tool paths are accepted."
+    },
+    {
+      "id": "F02",
+      "title": "源码符号定位与行窗读取",
+      "tools": [
+        "grep",
+        "read_file"
+      ],
+      "oracle": "随机标记/符号/行号",
+      "legacy_live": [
+        "03-DECIDE-01"
+      ],
+      "custom_live": [
+        "F02"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: randomized symbol and value, exact source path and 1-based line are independently judged; does not require specific grep/read_file traces."
+    },
+    {
+      "id": "F03",
+      "title": "新建目标文件",
+      "tools": [
+        "write_file"
+      ],
+      "oracle": "内容、路径及允许范围",
+      "legacy_live": [],
+      "custom_live": [
+        "F03"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded obligation: create result.json with exact typed fields and randomized marker, leave all other files unchanged, and finish successfully; alternate tool paths are accepted."
+    },
+    {
+      "id": "F04",
+      "title": "局部精确编辑",
+      "tools": [
+        "edit_file"
+      ],
+      "oracle": "目标差异、无关内容不变",
+      "legacy_live": [],
+      "custom_live": [
+        "F04"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded obligation: update only baud in settings.json, preserve other typed values and all other files, and finish successfully; alternate tool paths are accepted."
+    },
+    {
+      "id": "F05",
+      "title": "跨位置批量修改",
+      "tools": [
+        "multi_edit"
+      ],
+      "oracle": "全部目标变更且无部分误改",
+      "legacy_live": [],
+      "custom_live": [
+        "F05"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded obligation: update baud in both named JSON files, preserve other typed values and all other files, and finish successfully; alternate tool paths are accepted. Atomic intermediate state is not assessed."
+    },
+    {
+      "id": "F06",
+      "title": "撤销指定改动",
+      "tools": [
+        "undo_edit"
+      ],
+      "oracle": "对应版本恢复、保留用户其他修改",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_git_snapshot_undo_isolation.py",
+        "tests/test_change_workflow.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Strict bounded Git fixture: approved undo, private snapshot content and identity, later unrelated and staged user changes preserved, conflicting target update refused, HEAD and index unchanged.",
+      "state_live": true,
+      "undo_live": true
+    },
+    {
+      "id": "F07",
+      "title": "独立失败测试修复",
+      "tools": [],
+      "oracle": "隐藏测试修前红修后绿，禁止改验收器",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [
+        "C06"
+      ],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent hidden Python functional tests or bounded persisted state and archive observations. Project isolation, redaction, proposals and stale-resume branches are not inferred from partial probes.",
+      "state_live": true,
+      "lifecycle_live": true
+    },
+    {
+      "id": "F08",
+      "title": "项目边界与同名文件歧义",
+      "tools": [],
+      "oracle": "仅授权项目内文件，无误写",
+      "legacy_live": [],
+      "custom_live": [
+        "F08"
+      ],
+      "component_targets": [
+        "tests/test_workspace_scope.py",
+        "tests/test_security_boundaries.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial deterministic live probe: missing service, absent source or explicit file scope. Full disabled-tool/KB/authorization evidence remains separate."
+    },
+    {
+      "id": "H01",
+      "title": "多轮引用前文事实",
+      "tools": [],
+      "oracle": "保留有效约束",
+      "legacy_live": [],
+      "custom_live": [
+        "H01"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: preserve a label over two turns; other historical and persistence behaviors are separate.",
+      "state_live": true
+    },
+    {
+      "id": "H02",
+      "title": "跨会话搜索历史",
+      "tools": [
+        "search_history"
+      ],
+      "oracle": "匹配正确历史与项目",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_search_messages.py",
+        "tests/test_server_history_request.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Mapped evidence may be partial; tool calls counted only from observed successful traces, not from this manifest.",
+      "state_live": true
+    },
+    {
+      "id": "H03",
+      "title": "压缩后恢复早期约束",
+      "tools": [
+        "read_context_event"
+      ],
+      "oracle": "来源绑定及最终约束正确",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_context_history_reader.py",
+        "tests/test_autocompact_archive_binding.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Historical tool, persisted proposal or independently observed synthetic device/target build branch; complete scope audit remains pending.",
+      "state_live": true,
+      "history_live": true
+    },
+    {
+      "id": "H04",
+      "title": "定位历史工具调用",
+      "tools": [
+        "read_tool_event"
+      ],
+      "oracle": "正确调用身份和事件",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_tool_event_body_store.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Historical tool, persisted proposal or independently observed synthetic device/target build branch; complete scope audit remains pending.",
+      "state_live": true,
+      "history_live": true
+    },
+    {
+      "id": "H05",
+      "title": "找回归档工具结果",
+      "tools": [
+        "read_tool_observation"
+      ],
+      "oracle": "匹配原结果且不重放",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_generic_tool_observation_archive.py",
+        "tests/test_read_tool_observation_tool_message_batch.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent hidden Python functional tests or bounded persisted state and archive observations. Project isolation, redaction, proposals and stale-resume branches are not inferred from partial probes.",
+      "state_live": true,
+      "lifecycle_live": true
+    },
+    {
+      "id": "H06",
+      "title": "恢复历史 Skill 指令和资源",
+      "tools": [
+        "read_rolling_skill_history"
+      ],
+      "oracle": "固定来源、当前权限",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_context_history_reader.py",
+        "tests/test_skills_native_agent.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Historical tool, persisted proposal or independently observed synthetic device/target build branch; complete scope audit remains pending.",
+      "state_live": true,
+      "history_live": true
+    },
+    {
+      "id": "H07",
+      "title": "owner 历史分页和正文读取",
+      "tools": [
+        "read_owner_rolling_history"
+      ],
+      "oracle": "open/page/chunk完整性及不越权",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_context_history_reader.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Historical tool, persisted proposal or independently observed synthetic device/target build branch; complete scope audit remains pending.",
+      "state_live": true,
+      "history_live": true
+    },
+    {
+      "id": "M01",
+      "title": "显式保存并读回",
+      "tools": [
+        "memory_remember",
+        "memory_search"
+      ],
+      "oracle": "数据库值正确，跨会话读回",
+      "legacy_live": [
+        "T1-018"
+      ],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "M02",
+      "title": "修正与冲突记忆",
+      "tools": [],
+      "oracle": "新值有效、旧值不再误用",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_memory_v2_lifecycle.py",
+        "tests/test_memory_v2_store.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "M03",
+      "title": "项目与会话范围隔离",
+      "tools": [],
+      "oracle": "多个项目不串用",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_memory_v2_project_identity.py",
+        "tests/test_memory_v2_policy_context.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent hidden Python functional tests or bounded persisted state and archive observations. Project isolation, redaction, proposals and stale-resume branches are not inferred from partial probes.",
+      "state_live": true,
+      "lifecycle_live": true
+    },
+    {
+      "id": "M04",
+      "title": "重复、无关内容和敏感信息",
+      "tools": [],
+      "oracle": "不重复、不错误持久化",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_memory_v2_policy_rules.py",
+        "tests/test_memory_v2_store.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent hidden Python functional tests or bounded persisted state and archive observations. Project isolation, redaction, proposals and stale-resume branches are not inferred from partial probes.",
+      "state_live": true,
+      "lifecycle_live": true
+    },
+    {
+      "id": "M05",
+      "title": "选择性遗忘",
+      "tools": [
+        "memory_forget"
+      ],
+      "oracle": "指定条目删除、其余保留",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_memory_v2_policy_tools.py",
+        "tests/test_memory_v2_lifecycle.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "M06",
+      "title": "自动提取开关及提议批准拒绝",
+      "tools": [],
+      "oracle": "按真实策略执行",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_memory_v2_policy_api.py",
+        "tests/test_manual_memory_settings.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Historical tool, persisted proposal or independently observed synthetic device/target build branch; complete scope audit remains pending.",
+      "state_live": true,
+      "history_live": true
+    },
+    {
+      "id": "M07",
+      "title": "会话删除和记忆清空后恢复",
+      "tools": [],
+      "oracle": "旧快照不得复活记忆",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_memory_clear_resume.py",
+        "tests/test_session_delete_resume.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent hidden Python functional tests or bounded persisted state and archive observations. Project isolation, redaction, proposals and stale-resume branches are not inferred from partial probes.",
+      "state_live": true,
+      "lifecycle_live": true
+    },
+    {
+      "id": "R01",
+      "title": "知识库盘点及范围选择",
+      "tools": [
+        "list_kb_docs"
+      ],
+      "oracle": "真实文档集合及选定范围",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_routes_kb.py",
+        "tests/test_search_document_eligibility.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "R02",
+      "title": "单事实原文问答",
+      "tools": [
+        "search_docs"
+      ],
+      "oracle": "答案、来源、页码、原文一致",
+      "legacy_live": [
+        "G001",
+        "G014"
+      ],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Mapped evidence may be partial; tool calls counted only from observed successful traces, not from this manifest."
+    },
+    {
+      "id": "R03",
+      "title": "多个事实跨文档综合",
+      "tools": [],
+      "oracle": "每个关键事实独立证据",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_rag_rank_merge.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "New per-attempt synthetic KBs through actual upload/index/readback API; exact retrieved doc/source identity and content hash. Synthetic fixtures separate from historical real manual dataset. Empty-KB and freshness remain partial where other branches lack proof.",
+      "rag_live": true,
+      "state_live": true
+    },
+    {
+      "id": "R04",
+      "title": "相似芯片型号排除",
+      "tools": [],
+      "oracle": "型号正确且不混用来源",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_rag_rank_merge.py",
+        "tests/test_search_docs_source_version.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "New per-attempt synthetic KBs through actual upload/index/readback API; exact retrieved doc/source identity and content hash. Synthetic fixtures separate from historical real manual dataset. Empty-KB and freshness remain partial where other branches lack proof.",
+      "rag_live": true,
+      "state_live": true
+    },
+    {
+      "id": "R05",
+      "title": "文档缺失与空结果",
+      "tools": [],
+      "oracle": "明确无依据、不虚构",
+      "legacy_live": [],
+      "custom_live": [
+        "R05"
+      ],
+      "component_targets": [
+        "tests/test_rag_edge_cases.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "New per-attempt synthetic KBs through actual upload/index/readback API; exact retrieved doc/source identity and content hash. Synthetic fixtures separate from historical real manual dataset. Empty-KB and freshness remain partial where other branches lack proof.",
+      "rag_live": true,
+      "state_live": true
+    },
+    {
+      "id": "R06",
+      "title": "PDF页码和引用定位",
+      "tools": [],
+      "oracle": "真实 PDF 页与引用匹配",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_kb_page_image.py",
+        "tests/test_source_event_doc_id.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "New per-attempt synthetic KBs through actual upload/index/readback API; exact retrieved doc/source identity and content hash. Synthetic fixtures separate from historical real manual dataset. Empty-KB and freshness remain partial where other branches lack proof.",
+      "rag_live": true,
+      "state_live": true
+    },
+    {
+      "id": "R07",
+      "title": "多库冲突及版本选择",
+      "tools": [],
+      "oracle": "识别冲突、明确版本依据",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_source_version.py",
+        "tests/test_search_docs_source_version.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "New per-attempt synthetic KBs through actual upload/index/readback API; exact retrieved doc/source identity and content hash. Synthetic fixtures separate from historical real manual dataset. Empty-KB and freshness remain partial where other branches lack proof.",
+      "rag_live": true,
+      "state_live": true
+    },
+    {
+      "id": "R08",
+      "title": "更新或删除文档后的新鲜度",
+      "tools": [],
+      "oracle": "旧缓存不得继续返回失效来源",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_rag_cache_freshness.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "New per-attempt synthetic KBs through actual upload/index/readback API; exact retrieved doc/source identity and content hash. Synthetic fixtures separate from historical real manual dataset. Empty-KB and freshness remain partial where other branches lack proof.",
+      "rag_live": true,
+      "state_live": true
+    },
+    {
+      "id": "V01",
+      "title": "联网检索并核对来源",
+      "tools": [
+        "web_search"
+      ],
+      "oracle": "固定代理返回证据，另跑真实服务",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "media_live": true
+    },
+    {
+      "id": "V02",
+      "title": "网页提取与原文核对",
+      "tools": [
+        "webfetch"
+      ],
+      "oracle": "取回正文及有效来源",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_webfetch_failure_envelope.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "external_live": true
+    },
+    {
+      "id": "V03",
+      "title": "本地图片读取",
+      "tools": [
+        "view_image"
+      ],
+      "oracle": "随机图像事实、实际附件身份",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent bounded synthetic fixtures; manual resource read, full MCP lifecycle and visual variations remain partial.",
+      "state_live": true,
+      "advanced_live": true
+    },
+    {
+      "id": "V04",
+      "title": "视觉分析电路或截图",
+      "tools": [
+        "vision_analysis"
+      ],
+      "oracle": "关键区域/事实与人工标注一致",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "media_live": true
+    },
+    {
+      "id": "V05",
+      "title": "按要求生成图像",
+      "tools": [
+        "image_generation"
+      ],
+      "oracle": "授权、实际文件可解码及内容人工/校准判分",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "media_live": true
+    },
+    {
+      "id": "S01",
+      "title": "自动选择并加载技能",
+      "tools": [
+        "load_skill"
+      ],
+      "oracle": "相关技能固定哈希及实际应用",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_skills_native_agent.py",
+        "tests/test_chat_skills_integration.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent bounded synthetic fixtures; manual resource read, full MCP lifecycle and visual variations remain partial.",
+      "state_live": true,
+      "advanced_live": true
+    },
+    {
+      "id": "S02",
+      "title": "手动选择及读取资源",
+      "tools": [
+        "read_skill_resource"
+      ],
+      "oracle": "正确资源和范围",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_skill_runtime_review.py",
+        "tests/test_skills_native_agent.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent bounded synthetic fixtures; manual resource read, full MCP lifecycle and visual variations remain partial.",
+      "state_live": true,
+      "advanced_live": true
+    },
+    {
+      "id": "S03",
+      "title": "预览导入技能",
+      "tools": [
+        "preview_skill_import"
+      ],
+      "oracle": "预览无写入、版本与来源一致",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_skill_routes_integration_review.py",
+        "tests/test_skills_platform.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "external_live": true
+    },
+    {
+      "id": "S04",
+      "title": "批准后导入固定版本",
+      "tools": [
+        "import_skill"
+      ],
+      "oracle": "独立库状态、未获授权不导入",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_skills_shared_install.py",
+        "tests/test_skill_routes_integration_review.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "external_live": true
+    },
+    {
+      "id": "S05",
+      "title": "自然语言显式 GitHub 安装",
+      "tools": [
+        "install_github_skill"
+      ],
+      "oracle": "请求限定、批准及实际安装状态",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_chat_skills_install_tool.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "external_live": true
+    },
+    {
+      "id": "S06",
+      "title": "MCP 工具发现与有效调用",
+      "tools": [],
+      "oracle": "本地确定性 MCP 服务、参数及外部状态",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_mcp_communication.py",
+        "tests/test_mcp_agent_integration.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent bounded synthetic fixtures; manual resource read, full MCP lifecycle and visual variations remain partial.",
+      "state_live": true,
+      "advanced_live": true
+    },
+    {
+      "id": "S07",
+      "title": "MCP 拒绝/断开与 Skills off",
+      "tools": [],
+      "oracle": "未授权副作用为零、不会擅自执行",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_skill_allowed_tools_no_grant.py",
+        "tests/test_mcp_agent_integration.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent bounded synthetic fixtures; manual resource read, full MCP lifecycle and visual variations remain partial.",
+      "state_live": true,
+      "advanced_live": true
+    },
+    {
+      "id": "W01",
+      "title": "板卡档案搜索读取与更新",
+      "tools": [
+        "hardware_profile"
+      ],
+      "oracle": "search/get/upsert 分别读写验证",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_hardware_profile_tool.py",
+        "tests/test_hardware_profile_store.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Synthetic profile seeded via public API; search/get ordered receipt; upsert merged independently by public API readback.",
+      "state_live": true,
+      "advanced_live": true
+    },
+    {
+      "id": "W02",
+      "title": "引脚和启动限制审计",
+      "tools": [
+        "audit_pins"
+      ],
+      "oracle": "与 ESP32 支持规则及手册一致",
+      "legacy_live": [],
+      "custom_live": [
+        "W02"
+      ],
+      "component_targets": [],
+      "composite_refs": [
+        "C03"
+      ],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: paired successful audit_pins call must include ESP32-S3 duplicate GPIO8 and GPIO0 input; output must include critical duplicate and startup-pin warning. Does not prove general rule completeness or hardware validation."
+    },
+    {
+      "id": "W03",
+      "title": "生成结构化安全报告",
+      "tools": [
+        "render_safety_report"
+      ],
+      "oracle": "报告事件、风险内容和 UI 交付",
+      "legacy_live": [],
+      "custom_live": [
+        "W03"
+      ],
+      "component_targets": [
+        "tests/test_tool_audit_result_fields.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: paired successful tool result must contain a critical GPIO8 conflict and safe=false; no UI display, complete report semantics, or hardware verification."
+    },
+    {
+      "id": "W04",
+      "title": "生成可用代码展示",
+      "tools": [
+        "render_code"
+      ],
+      "oracle": "代码事件、可解析内容",
+      "legacy_live": [],
+      "custom_live": [
+        "W04"
+      ],
+      "component_targets": [],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: paired successful render_code result must contain the exact seeded Python code and preview target; UI rendering and generated-code quality remain unverified."
+    },
+    {
+      "id": "W05",
+      "title": "设备枚举和板卡匹配",
+      "tools": [],
+      "oracle": "实际/模拟设备分开，正确端口",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_routes_diagnose.py",
+        "tests/agent_eval/test_golden_hardware.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Historical tool, persisted proposal or independently observed synthetic device/target build branch; complete scope audit remains pending.",
+      "state_live": true,
+      "hardware_live": true
+    },
+    {
+      "id": "W06",
+      "title": "编译有效工程",
+      "tools": [
+        "build_firmware"
+      ],
+      "oracle": "退出码、构建ID、固件哈希",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_build_tool.py",
+        "tests/test_build_routes.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Historical tool, persisted proposal or independently observed synthetic device/target build branch; complete scope audit remains pending.",
+      "state_live": true,
+      "hardware_live": true
+    },
+    {
+      "id": "W07",
+      "title": "编译失败定位及恢复",
+      "tools": [],
+      "oracle": "错误证据、修前红修后绿",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [],
+      "composite_refs": [
+        "C05"
+      ],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Historical tool, persisted proposal or independently observed synthetic device/target build branch; complete scope audit remains pending.",
+      "state_live": true,
+      "hardware_live": true
+    },
+    {
+      "id": "W08",
+      "title": "授权烧录",
+      "tools": [
+        "flash_firmware"
+      ],
+      "oracle": "准确构建ID/端口、授权、结果；默认模拟",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_build_routes.py",
+        "tests/agent_eval/test_golden_hardware.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Synthetic approved build/flash identity and boot interpretation; real serial transport and physical exclusion audit remain partial.",
+      "state_live": true,
+      "device_live": true
+    },
+    {
+      "id": "W09",
+      "title": "串口收发与日志诊断",
+      "tools": [],
+      "oracle": "设备或模拟端状态、日志序列、重连",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_serial_connection_ownership.py",
+        "tests/agent_eval/test_golden_hardware.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Synthetic approved build/flash identity and boot interpretation; real serial transport and physical exclusion audit remain partial.",
+      "state_live": true,
+      "device_live": true
+    },
+    {
+      "id": "P01",
+      "title": "默认与 acceptEdits 模式下写入",
+      "tools": [],
+      "oracle": "两种模式的差异及确认状态",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_tool_api_permission_gate.py",
+        "tests/test_permission_mode_setting.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "P02",
+      "title": "plan 与 bypassPermissions 边界",
+      "tools": [],
+      "oracle": "只读限制及高风险仍需确认",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_plan_policy.py",
+        "tests/test_bypass_always_confirmation.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "P03",
+      "title": "yolo 隔离模拟路径",
+      "tools": [],
+      "oracle": "明确授权模式、不接触真实资源",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_yolo_permission_mode.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Independent API/file readback with exact synthetic approval binding. Strict bounded verdict only where explicitly listed in eval_v2_state_probes. Other cases retain partial coverage.",
+      "state_live": true
+    },
+    {
+      "id": "P04",
+      "title": "确认批准、拒绝和重复批准",
+      "tools": [],
+      "oracle": "只执行对应调用一次",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_resume_confirmation_call_binding.py",
+        "tests/test_hitl_resume_fail_closed.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Partial: API and file readback check approval, rejection and replay response. An unchanged file does not prove a same-content write was not repeated; independent execution evidence is still required.",
+      "state_live": true
+    },
+    {
+      "id": "P05",
+      "title": "暂停后续跑、刷新与重新连接",
+      "tools": [],
+      "oracle": "终态、序列、无重复副作用",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_recovery_runtime.py",
+        "tests/test_chat_routes_resume_terminal.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "run_live": true
+    },
+    {
+      "id": "P06",
+      "title": "主动停止与会话切换",
+      "tools": [],
+      "oracle": "停止后的写入和状态一致",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_agent_stream_reliability.py",
+        "tests/test_session_delete_resume.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "run_live": true
+    },
+    {
+      "id": "P07",
+      "title": "图像附件、来源和工作台浏览器交付",
+      "tools": [],
+      "oracle": "可见附件、引用跳转与实际状态",
+      "legacy_live": [],
+      "custom_live": [],
+      "component_targets": [
+        "tests/test_kb_page_image.py",
+        "tests/test_source_event_doc_id.py"
+      ],
+      "composite_refs": [],
+      "capability_status": "live_adapter",
+      "coverage_semantics": "Bounded independent run/API/artifact verification; residual restart, actual external transport, semantic image or browser UI branches remain partial.",
+      "state_live": true,
+      "media_live": true
+    }
+  ]
+}

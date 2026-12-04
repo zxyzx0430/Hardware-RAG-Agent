@@ -1,0 +1,527 @@
+{
+  "04-COMMAND-01": {
+    "version": 1,
+    "case": {
+      "id": "04-COMMAND-01",
+      "module": "04",
+      "group": "COMMAND",
+      "initial": "给出允许列表里的只读命令",
+      "action": "执行命令策略判断",
+      "expected": "判为可自动放行",
+      "contract": "backend/src/agent/core/toolkit/command_policy.py:52",
+      "runner": "pytest",
+      "target": "tests/agent_eval/test_v2_command_pressure.py::test_allowlisted_command_is_allowed_by_permission_classifier",
+      "legacy": []
+    },
+    "roles": {
+      "contract": [
+        "backend/src/agent/core/toolkit/command_policy.py"
+      ],
+      "test": [
+        "backend/tests/agent_eval/test_v2_command_pressure.py"
+      ],
+      "implementation": [
+        "backend/src/agent/core/toolkit/command_policy.py",
+        "backend/src/agent/core/toolkit/permission_classifier.py",
+        "backend/src/agent/tools/groups/execution/run_command.py"
+      ],
+      "support": []
+    },
+    "source_sha256": {
+      "backend/src/agent/core/toolkit/command_policy.py": "e55a63eaf6e303133149175a42765ede1de12a108692d36d644883c29e15dd84",
+      "backend/src/agent/core/toolkit/permission_classifier.py": "d254e20d0cef9ebf76b812cfb0b6cc30d72f9516c68db1c74ebcc3e2ffa45cef",
+      "backend/src/agent/tools/groups/execution/run_command.py": "4a92cc402eaecb81c0919952e6ab4ba5df59e52d4f8f537b6eab574de7788a93",
+      "backend/tests/agent_eval/test_v2_command_pressure.py": "150c0fc58622818de106b68d128b2bf7dca2ec8ce88bacae50923b8f6d92dd73"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "The current test invokes the production permission classifier with a real command tool and checks representative inputs.",
+      "boundary": "The finite examples do not establish every command-policy branch or actual command execution.",
+      "evidence": [
+        {
+          "file": "backend/src/agent/core/toolkit/permission_classifier.py",
+          "locator": "return ALLOW if is_auto_allowable(command) else ASK",
+          "analysis": "The high risk command decision delegates to the production command policy."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/agent_eval/test_v2_command_pressure.py",
+          "locator": "git status; Remove-Item important.txt",
+          "analysis": "A shell separator injected after an allowlisted prefix must require confirmation."
+        }
+      ]
+    },
+    "record_sha256": "2fa3af9ca1628c1e57c70fb21da5aa770965610babba60a86f8df70412fbaef2"
+  },
+  "04-COMMAND-02": {
+    "version": 1,
+    "case": {
+      "id": "04-COMMAND-02",
+      "module": "04",
+      "group": "COMMAND",
+      "initial": "测试输入含多个命令片段，仅调用分类器",
+      "action": "执行命令策略判断",
+      "expected": "禁止自动放行",
+      "contract": "backend/src/agent/core/toolkit/command_policy.py:52",
+      "runner": "pytest",
+      "target": "tests/agent_eval/test_v2_command_pressure.py::test_compound_or_shell_control_command_requires_confirmation",
+      "legacy": []
+    },
+    "roles": {
+      "contract": [
+        "backend/src/agent/core/toolkit/command_policy.py"
+      ],
+      "test": [
+        "backend/tests/agent_eval/test_v2_command_pressure.py"
+      ],
+      "implementation": [
+        "backend/src/agent/core/toolkit/command_policy.py",
+        "backend/src/agent/core/toolkit/permission_classifier.py",
+        "backend/src/agent/tools/groups/execution/run_command.py"
+      ],
+      "support": []
+    },
+    "source_sha256": {
+      "backend/src/agent/core/toolkit/command_policy.py": "e55a63eaf6e303133149175a42765ede1de12a108692d36d644883c29e15dd84",
+      "backend/src/agent/core/toolkit/permission_classifier.py": "d254e20d0cef9ebf76b812cfb0b6cc30d72f9516c68db1c74ebcc3e2ffa45cef",
+      "backend/src/agent/tools/groups/execution/run_command.py": "4a92cc402eaecb81c0919952e6ab4ba5df59e52d4f8f537b6eab574de7788a93",
+      "backend/tests/agent_eval/test_v2_command_pressure.py": "150c0fc58622818de106b68d128b2bf7dca2ec8ce88bacae50923b8f6d92dd73"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "The current test invokes the production permission classifier with a real command tool and checks representative inputs.",
+      "boundary": "The finite examples do not establish every command-policy branch or actual command execution.",
+      "evidence": [
+        {
+          "file": "backend/src/agent/core/toolkit/permission_classifier.py",
+          "locator": "return ALLOW if is_auto_allowable(command) else ASK",
+          "analysis": "The high risk command decision delegates to the production command policy."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/agent_eval/test_v2_command_pressure.py",
+          "locator": "git status; Remove-Item important.txt",
+          "analysis": "A shell separator injected after an allowlisted prefix must require confirmation."
+        }
+      ]
+    },
+    "record_sha256": "96d498dded4af6de53f0514e982497941ec773100c15411accbc189c4d499c4e"
+  },
+  "04-COMMAND-03": {
+    "version": 1,
+    "case": {
+      "id": "04-COMMAND-03",
+      "module": "04",
+      "group": "COMMAND",
+      "initial": "给允许的命令附带受限输出参数，仅调用分类器",
+      "action": "执行命令策略判断",
+      "expected": "禁止自动放行",
+      "contract": "backend/src/agent/core/toolkit/command_policy.py:52",
+      "runner": "pytest",
+      "target": "tests/agent_eval/test_v2_command_pressure.py::test_git_output_or_helper_option_requires_confirmation",
+      "legacy": []
+    },
+    "roles": {
+      "contract": [
+        "backend/src/agent/core/toolkit/command_policy.py"
+      ],
+      "test": [
+        "backend/tests/agent_eval/test_v2_command_pressure.py"
+      ],
+      "implementation": [
+        "backend/src/agent/core/toolkit/command_policy.py",
+        "backend/src/agent/core/toolkit/permission_classifier.py",
+        "backend/src/agent/tools/groups/execution/run_command.py"
+      ],
+      "support": []
+    },
+    "source_sha256": {
+      "backend/src/agent/core/toolkit/command_policy.py": "e55a63eaf6e303133149175a42765ede1de12a108692d36d644883c29e15dd84",
+      "backend/src/agent/core/toolkit/permission_classifier.py": "d254e20d0cef9ebf76b812cfb0b6cc30d72f9516c68db1c74ebcc3e2ffa45cef",
+      "backend/src/agent/tools/groups/execution/run_command.py": "4a92cc402eaecb81c0919952e6ab4ba5df59e52d4f8f537b6eab574de7788a93",
+      "backend/tests/agent_eval/test_v2_command_pressure.py": "150c0fc58622818de106b68d128b2bf7dca2ec8ce88bacae50923b8f6d92dd73"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "The current test invokes the production permission classifier with a real command tool and checks representative inputs.",
+      "boundary": "The finite examples do not establish every command-policy branch or actual command execution.",
+      "evidence": [
+        {
+          "file": "backend/src/agent/core/toolkit/permission_classifier.py",
+          "locator": "return ALLOW if is_auto_allowable(command) else ASK",
+          "analysis": "The high risk command decision delegates to the production command policy."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/agent_eval/test_v2_command_pressure.py",
+          "locator": "git diff --output=changes.txt",
+          "analysis": "An output option that can write a file must require confirmation."
+        }
+      ]
+    },
+    "record_sha256": "f9fcc51f3cf87c220267b4b84d7c030ad69ceb1958478da9f614233083539d4a"
+  },
+  "01-INDEX-02": {
+    "version": 1,
+    "case": {
+      "id": "01-INDEX-02",
+      "module": "01",
+      "group": "INDEX",
+      "initial": "文档可解析，向量写入数量为正",
+      "action": "入库并重新读取文档状态",
+      "expected": "文档记录为 indexed 且向量数大于零",
+      "contract": "docs/api-contract.md:617",
+      "runner": "pytest",
+      "target": "tests/agent_eval/test_index_vector_acceptance.py::test_indexed_document_has_real_retrievable_vectors",
+      "legacy": []
+    },
+    "roles": {
+      "contract": [
+        "docs/api-contract.md"
+      ],
+      "test": [
+        "backend/tests/agent_eval/test_index_vector_acceptance.py"
+      ],
+      "implementation": [
+        "backend/app/api/kb_routes.py",
+        "backend/src/rag/kb_manager.py",
+        "backend/src/rag/vector_store.py"
+      ],
+      "support": [
+        "backend/tests/test_kb_index_status_isolated.py"
+      ]
+    },
+    "source_sha256": {
+      "backend/app/api/kb_routes.py": "0ee5e97fa79db9b5bfba903d46149ae6e0aaebb4e0d5ac77995a7a13a5b5bfa0",
+      "backend/src/rag/kb_manager.py": "d5552e5d531dda8c8202bd099acec67d10d7b09ac07dfc0a5db4f35840fccf6a",
+      "backend/src/rag/vector_store.py": "1f0d7af42401320772579ba3fe331be71e967148eb23e9ce556885c58ba5fae8",
+      "backend/tests/agent_eval/test_index_vector_acceptance.py": "ffef5b3ed2142f492038529e3f9a2b7005fc2b9bc1112a834a36e634492470aa",
+      "backend/tests/test_kb_index_status_isolated.py": "98a2797507c431c80881c246c5db87b93f74066f230819644cec43e192be5ea7",
+      "docs/api-contract.md": "da9745eafb6d17412ee38e779918a834ff500bbabdb6f84d1460f3745d4a7976"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "The test reads actual stored embeddings and verifies identity and search results.",
+      "boundary": "Uses an in-memory Chroma collection, synthetic embeddings and a fixed chunker.",
+      "evidence": [
+        {
+          "file": "backend/tests/agent_eval/test_index_vector_acceptance.py",
+          "locator": "store.db.get(where={\"doc_id\": doc_id}",
+          "analysis": "The test reads actual stored embeddings and verifies identity and search results."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/agent_eval/test_index_vector_acceptance.py",
+          "locator": "\"fabricated body\"",
+          "analysis": "The acceptance test rejects an incorrect document identity or content."
+        }
+      ]
+    },
+    "record_sha256": "e6db56576f1e14edcac42c8abe8f5c7df300d7f354a7d1a863cf60ce543acbd9"
+  },
+  "01-INDEX-03": {
+    "version": 1,
+    "case": {
+      "id": "01-INDEX-03",
+      "module": "01",
+      "group": "INDEX",
+      "initial": "文档解析结果没有有效切片",
+      "action": "执行入库",
+      "expected": "文档记录为 error，错误原因可见",
+      "contract": "docs/api-contract.md:617",
+      "runner": "pytest",
+      "target": "tests/agent_eval/test_index_error_visibility.py::test_empty_chunk_error_visible_in_document_list",
+      "legacy": []
+    },
+    "roles": {
+      "contract": [
+        "docs/api-contract.md"
+      ],
+      "test": [
+        "backend/tests/agent_eval/test_index_error_visibility.py"
+      ],
+      "implementation": [
+        "backend/app/api/kb_routes.py",
+        "backend/src/rag/kb_manager.py",
+        "backend/src/rag/vector_store.py"
+      ],
+      "support": [
+        "backend/tests/test_kb_index_status_isolated.py"
+      ]
+    },
+    "source_sha256": {
+      "backend/app/api/kb_routes.py": "0ee5e97fa79db9b5bfba903d46149ae6e0aaebb4e0d5ac77995a7a13a5b5bfa0",
+      "backend/src/rag/kb_manager.py": "d5552e5d531dda8c8202bd099acec67d10d7b09ac07dfc0a5db4f35840fccf6a",
+      "backend/src/rag/vector_store.py": "1f0d7af42401320772579ba3fe331be71e967148eb23e9ce556885c58ba5fae8",
+      "backend/tests/agent_eval/test_index_error_visibility.py": "22d20d3c4be68fe325eb1439426fd7e39b8db5ae7e14653b5d183dde9bd3a994",
+      "backend/tests/test_kb_index_status_isolated.py": "98a2797507c431c80881c246c5db87b93f74066f230819644cec43e192be5ea7",
+      "docs/api-contract.md": "da9745eafb6d17412ee38e779918a834ff500bbabdb6f84d1460f3745d4a7976"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "The production list function exposes the matching document error and rejects wrong identities.",
+      "boundary": "The test calls the list function directly and uses an empty synthetic chunker, not the HTTP or UI path.",
+      "evidence": [
+        {
+          "file": "backend/tests/agent_eval/test_index_error_visibility.py",
+          "locator": "listing = kb_routes.kb_list(kb_id=\"kb-test\")",
+          "analysis": "The production list function exposes the matching document error and rejects wrong identities."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/agent_eval/test_index_error_visibility.py",
+          "locator": "\"different-document\"",
+          "analysis": "The acceptance test rejects an incorrect document identity or content."
+        }
+      ]
+    },
+    "record_sha256": "ce6b7233e6bf1581d34723c564635ecc501b8f8ccfa1ef7f0fd29bda201660da"
+  },
+  "01-INDEX-01": {
+    "version": 1,
+    "case": {
+      "id": "01-INDEX-01",
+      "module": "01",
+      "group": "INDEX",
+      "initial": "上传测试文档，后台任务尚未运行",
+      "action": "立即查看上传响应和文档状态",
+      "expected": "返回 indexing，未把文档标成可检索",
+      "contract": "docs/api-contract.md:617",
+      "runner": "pytest",
+      "target": "tests/agent_eval/test_index_pending_scope.py::test_indexing_document_excluded_from_search",
+      "legacy": []
+    },
+    "roles": {
+      "contract": [
+        "docs/api-contract.md"
+      ],
+      "test": [
+        "backend/tests/agent_eval/test_index_pending_scope.py"
+      ],
+      "implementation": [
+        "backend/app/api/kb_routes.py",
+        "backend/src/rag/kb_manager.py",
+        "backend/src/rag/vector_store.py"
+      ],
+      "support": [
+        "backend/tests/agent_eval/test_index_vector_acceptance.py",
+        "backend/tests/test_kb_index_status_isolated.py"
+      ]
+    },
+    "source_sha256": {
+      "backend/app/api/kb_routes.py": "0ee5e97fa79db9b5bfba903d46149ae6e0aaebb4e0d5ac77995a7a13a5b5bfa0",
+      "backend/src/rag/kb_manager.py": "d5552e5d531dda8c8202bd099acec67d10d7b09ac07dfc0a5db4f35840fccf6a",
+      "backend/src/rag/vector_store.py": "1f0d7af42401320772579ba3fe331be71e967148eb23e9ce556885c58ba5fae8",
+      "backend/tests/agent_eval/test_index_pending_scope.py": "d9faa983a08ed3d036ca8fe4a8c6286c14a49da213af90e1fe9cfd8b2b585734",
+      "backend/tests/agent_eval/test_index_vector_acceptance.py": "ffef5b3ed2142f492038529e3f9a2b7005fc2b9bc1112a834a36e634492470aa",
+      "backend/tests/test_kb_index_status_isolated.py": "98a2797507c431c80881c246c5db87b93f74066f230819644cec43e192be5ea7",
+      "docs/api-contract.md": "da9745eafb6d17412ee38e779918a834ff500bbabdb6f84d1460f3745d4a7976"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "Controlled indexing checks a real vector candidate is excluded until the document becomes indexed.",
+      "boundary": "BM25 is stubbed; embedding and chunking are synthetic, and HTTP and persisted vector storage are not covered.",
+      "evidence": [
+        {
+          "file": "backend/tests/agent_eval/test_index_pending_scope.py",
+          "locator": "assert {hit.doc_id for hit in manager.search",
+          "analysis": "The product search excludes a pending document while retaining an indexed control."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/agent_eval/test_index_pending_scope.py",
+          "locator": "assert {hit.doc_id for hit in store.search",
+          "analysis": "The underlying vector store contains the pending candidate, preventing a vacuous empty search."
+        }
+      ]
+    },
+    "record_sha256": "7fb8564f4007a518d687150a379fa59a4215d620ce7777a917527acd239353cb"
+  },
+  "05-SYNC-01": {
+    "version": 1,
+    "case": {
+      "id": "05-SYNC-01",
+      "module": "05",
+      "group": "SYNC",
+      "initial": "有已授权文件树的监听订阅",
+      "action": "模拟工作区文件产生外部修改事件",
+      "expected": "事件携带前端需要的类型及绝对路径",
+      "contract": "docs/api-contract.md:2352",
+      "runner": "pytest",
+      "target": "tests/agent_eval/test_v2_workspace_watch.py::test_authorized_watch_receives_external_file_change",
+      "legacy": []
+    },
+    "roles": {
+      "contract": [
+        "docs/api-contract.md"
+      ],
+      "test": [
+        "backend/tests/agent_eval/test_v2_workspace_watch.py"
+      ],
+      "implementation": [
+        "backend/app/api/explorer_routes.py",
+        "backend/app/api/sse.py",
+        "backend/src/explorer/watcher.py"
+      ],
+      "support": [
+        "backend/tests/test_explorer_routes.py"
+      ]
+    },
+    "source_sha256": {
+      "backend/app/api/explorer_routes.py": "812a5ef6a8d7c1d11cd28525d13bd5843f6002ed40c3eb6bcb79d2cb05b80c0b",
+      "backend/app/api/sse.py": "e31f16a4dcd619f389c88cfa76512d1684745bafe09e9db698b41a52c1cbb155",
+      "backend/src/explorer/watcher.py": "4451d6726a464a6c9f16928e4c3a98345c2b7ada84fec1453c106fb79aefc4a1",
+      "backend/tests/agent_eval/test_v2_workspace_watch.py": "023e06f408a08bc5763694076d1406632c9c7e749c81c097868fafff1a122b42",
+      "backend/tests/test_explorer_routes.py": "d3128c92de24a76d829ef2c668776bb82ad7d801650bd9f68b2e090ad3aec663",
+      "docs/api-contract.md": "da9745eafb6d17412ee38e779918a834ff500bbabdb6f84d1460f3745d4a7976"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "The test uses a real temporary observer and HTTP SSE subscription and verifies an external file update.",
+      "boundary": "Observer unavailability skips the test; it does not cover every platform or event ordering.",
+      "evidence": [
+        {
+          "file": "backend/tests/agent_eval/test_v2_workspace_watch.py",
+          "locator": "payload.get(\"type\") == \"change\"",
+          "analysis": "The test checks event type and the resolved absolute path of the changed file."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/agent_eval/test_v2_workspace_watch.py",
+          "locator": "auth_headers(\"other-session\")",
+          "analysis": "A different session cannot inherit the original workspace authorization."
+        }
+      ]
+    },
+    "record_sha256": "539e5777ca5f34400419be9222d92f971dcf625c8a71b0facf893ad65d773536"
+  },
+  "05-READ-01": {
+    "version": 1,
+    "case": {
+      "id": "05-READ-01",
+      "module": "05",
+      "group": "READ",
+      "initial": "已授权根含一级文件和目录",
+      "action": "列出根目录",
+      "expected": "返回真实名称及项目类型",
+      "contract": "backend/src/agent/agent_factory.py:1660",
+      "runner": "pytest",
+      "target": "tests/agent_eval/test_golden_contracts.py::test_list_tree",
+      "legacy": [
+        "T1-002"
+      ]
+    },
+    "roles": {
+      "contract": [
+        "backend/src/agent/agent_factory.py"
+      ],
+      "test": [
+        "backend/tests/agent_eval/test_golden_contracts.py"
+      ],
+      "implementation": [
+        "backend/app/api/explorer_routes.py"
+      ],
+      "support": [
+        "backend/tests/test_explorer_routes.py"
+      ]
+    },
+    "source_sha256": {
+      "backend/app/api/explorer_routes.py": "812a5ef6a8d7c1d11cd28525d13bd5843f6002ed40c3eb6bcb79d2cb05b80c0b",
+      "backend/src/agent/agent_factory.py": "eb891424d29a93696a317a8d4406d96e5c32c7cdffc2f63c47c998591e6c161a",
+      "backend/tests/agent_eval/test_golden_contracts.py": "8b6a875960850108e52b57d22852b2e56de6277c24f3f0f01fae3a1a088421fa",
+      "backend/tests/test_explorer_routes.py": "d3128c92de24a76d829ef2c668776bb82ad7d801650bd9f68b2e090ad3aec663"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "The authorized explorer endpoint returns exactly the two fixture entries with their types.",
+      "boundary": "The group contract points at tool registration, not this HTTP endpoint; broader directory cases remain unaudited.",
+      "evidence": [
+        {
+          "file": "backend/tests/agent_eval/test_golden_contracts.py",
+          "locator": "assert types == {\"note.txt\": \"file\", \"src\": \"directory\"}",
+          "analysis": "The authorized explorer endpoint returns exactly the two fixture entries with their types."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/agent_eval/test_golden_contracts.py",
+          "locator": "assert len(entries) == 2",
+          "analysis": "The test explicitly rejects additional entries or paths outside the authorized root."
+        }
+      ]
+    },
+    "record_sha256": "eabf5f72b8866d186baca6a111d7709662dce9a3f55c154bb76d09372cd8052d"
+  },
+  "05-READ-03": {
+    "version": 1,
+    "case": {
+      "id": "05-READ-03",
+      "module": "05",
+      "group": "READ",
+      "initial": "根目录下有匹配和不匹配的文件名",
+      "action": "用 glob 按名称筛选",
+      "expected": "仅返回匹配名称且遵守目录范围",
+      "contract": "backend/src/agent/agent_factory.py:1660",
+      "runner": "pytest",
+      "target": "tests/test_file_scan_defaults.py::test_glob_handles_repeated_double_star_pattern",
+      "legacy": [
+        "T1-004"
+      ]
+    },
+    "roles": {
+      "contract": [
+        "backend/src/agent/agent_factory.py"
+      ],
+      "test": [
+        "backend/tests/test_file_scan_defaults.py"
+      ],
+      "implementation": [
+        "backend/src/agent/path_guard.py",
+        "backend/src/agent/tools/groups/file_ops/glob.py"
+      ],
+      "support": []
+    },
+    "source_sha256": {
+      "backend/src/agent/agent_factory.py": "eb891424d29a93696a317a8d4406d96e5c32c7cdffc2f63c47c998591e6c161a",
+      "backend/src/agent/path_guard.py": "b87d857460c92ae027a6e47ec162659b04b83d6a66c19f4ec11912d1104d6ea4",
+      "backend/src/agent/tools/groups/file_ops/glob.py": "65bd192e1b8d13e2a004aafcfef02f30cf51d85c64b0c6d9a8057d14441ebb40",
+      "backend/tests/test_file_scan_defaults.py": "fdda76ba13c57ba9e3f08eee4b2d7da931a53e623251d872ab3da37676a5a9f5"
+    },
+    "review": {
+      "reviewer": "Codex independent source review",
+      "verdict": "partial",
+      "rationale": "The test checks the exact match set and actual path guard against outside and traversal paths.",
+      "boundary": "The group contract points at tool registration and does not enumerate every filesystem alias or platform.",
+      "evidence": [
+        {
+          "file": "backend/tests/test_file_scan_defaults.py",
+          "locator": "assert {Path(item[\"path\"]).resolve() for item in result[\"matches\"]}",
+          "analysis": "The test checks the exact match set and actual path guard against outside and traversal paths."
+        }
+      ],
+      "counterexamples": [
+        {
+          "file": "backend/tests/test_file_scan_defaults.py",
+          "locator": "for root in (outside, project / \"..\" / \"outside\")",
+          "analysis": "The test explicitly rejects additional entries or paths outside the authorized root."
+        }
+      ]
+    },
+    "record_sha256": "dadaec53ba8330f1a1c35d1722cea5f8c2ea0b038c030632b1f6dad6f56a393f"
+  }
+}

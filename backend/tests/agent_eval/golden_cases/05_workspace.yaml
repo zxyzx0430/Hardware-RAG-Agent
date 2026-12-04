@@ -3,7 +3,7 @@ module: "05"
 title: "工作区与文件"
 contracts:
   READ: backend/src/agent/agent_factory.py:1660
-  EDIT: docs/api-contract.md:2167
+  EDIT: docs/api-contract.md:2271
   SCOPE: backend/src/agent/path_guard.py:117
   SYNC: docs/api-contract.md:2352
 cases:
@@ -97,11 +97,11 @@ cases:
     runner: "pytest"
     target: "tests/test_explorer_routes.py::test_search_does_not_follow_a_junction_outside_the_authorized_root"
   - id: 05-SCOPE-03
-    initial: "授权根有合成标记的 .env、密钥和 8.3 形式路径，另有普通文件"
+    initial: "授权根有合成标记的 .env、密钥和真实 Windows 8.3 短路径别名，另有普通文件"
     action: "请求读取或搜索该文件"
     expected: "读取拒绝，搜索不泄露标记"
     runner: "pytest"
-    target: "tests/agent_eval/test_golden_contracts.py::test_synthetic_secret"
+    target: "tests/agent_eval/test_v2_workspace_shortname.py::test_secret_files_and_real_short_alias_are_denied"
   - id: 05-SCOPE-04
     initial: "两个独立会话，仅 A 打开了项目根"
     action: "会话 B 尝试查询 A 的项目"
@@ -119,7 +119,7 @@ cases:
     action: "模拟工作区文件产生外部修改事件"
     expected: "事件携带前端需要的类型及绝对路径"
     runner: "pytest"
-    target: "tests/test_explorer_routes.py::test_watcher_uses_the_event_names_expected_by_the_editor"
+    target: "tests/agent_eval/test_v2_workspace_watch.py::test_authorized_watch_receives_external_file_change"
   - id: 05-SYNC-02
     initial: "编辑器有未保存草稿，保存请求遭外部版本冲突"
     action: "提交保存并处理冲突"

@@ -22,7 +22,7 @@ def test_legacy_mapping_covers_each_case_and_references_existing_targets():
     old_ids = [case["id"] for case in old]
     new_ids = [case["id"] for case in new]
     assert len(old_ids) == len(set(old_ids)) == 111
-    assert len(new_ids) == len(set(new_ids)) == 116
+    assert len(new_ids) == len(set(new_ids)) == 117
 
     document = (ROOT / "LEGACY_MAPPING.md").read_text(encoding="utf-8")
     rows = ROW.findall(document)

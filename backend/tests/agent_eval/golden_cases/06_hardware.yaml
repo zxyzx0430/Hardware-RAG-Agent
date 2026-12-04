@@ -2,11 +2,11 @@ version: 1
 module: "06"
 title: "硬件工作台"
 contracts:
-  DEVICE: docs/api-contract.md:918
-  BUILD: docs/api-contract.md:974
-  FLASH: docs/api-contract.md:1024
-  SERIAL: docs/api-contract.md:1152
-  PIN: docs/api-contract.md:942
+  DEVICE: docs/api-contract.md:921
+  BUILD: docs/api-contract.md:977
+  FLASH: docs/api-contract.md:1027
+  SERIAL: backend/app/api/tool_routes.py:220
+  PIN: docs/api-contract.md:945
 cases:
   - id: 06-DEVICE-01
     initial: "模拟系统枚举一个 USB 串口"

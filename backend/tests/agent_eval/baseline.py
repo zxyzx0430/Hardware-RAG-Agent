@@ -37,7 +37,7 @@ def summarize_markdown(report: dict[str, Any], title: str) -> str:
     ]
     stability = report.get("stability") or []
     if stability:
-        lines += ["## 稳定性（Pass^k）", "", "| k | 用例数 | 全过 | 比率 |", "|---:|---:|---:|---:|"]
+        lines += ["## 稳定性（Pass^k）", "", "| k | 完整用例数 | 全过组合 | 比率 | 未纳入题数 |", "|---:|---:|---:|---:|---:|"]
         for row in stability:
             rate = row.get("rate")
             # golden reports successful_subsets/total_subsets; older runners used passed/cases.
@@ -45,8 +45,14 @@ def summarize_markdown(report: dict[str, Any], title: str) -> str:
             total = row.get("total_subsets", row.get("cases", 0))
             lines.append(
                 f"| {row.get('k')} | {row.get('cases', 0)} | {passed}/{total} | "
-                f"{'—' if rate is None else f'{rate:.1%}'} |"
+                f"{'—' if rate is None else f'{rate:.1%}'} | {row.get('excluded_cases', '—')} |"
             )
+        excluded=stability[0].get("excluded")
+        if excluded:
+            lines.extend(["", "未纳入完整重复样本的用例："])
+            for item in excluded:
+                identity="；尝试编号缺失、重复或超出范围" if item.get("attempt_identity_verified") is False else ""
+                lines.append(f"- {item['case_id']}：有效 {item['valid_attempts']} / 需要 {item['required_attempts']} 次，记录 {item['observed_attempts']} 次{identity}。")
         lines.append("")
 
     by_module: dict[str, Counter] = {}

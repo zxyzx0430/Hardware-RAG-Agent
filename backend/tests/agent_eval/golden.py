@@ -300,10 +300,23 @@ def _run_vitest(cases: list[GoldenCase], scratch: Path, env: dict) -> dict[str, 
 
 def _stability(live_runs: list[dict], repeat_count: int) -> list[dict]:
     trials: dict[str, list[bool]] = defaultdict(list)
+    observed: dict[str, list[dict]] = defaultdict(list)
     for result in live_runs:
-        if not result["error"].startswith("transport:"):
+        observed[result["case_id"]].append(result)
+        error=result.get("error")
+        if isinstance(error,str) and not error.startswith("transport:") and type(result.get("passed")) is bool:
             trials[result["case_id"]].append(result["passed"])
-    complete = [runs for runs in trials.values() if len(runs) == repeat_count]
+    def identified(rows):
+        ids=[row.get("attempt") for row in rows]
+        return (len(ids)==repeat_count and all(type(value) is int for value in ids)
+                and set(ids)==set(range(1,repeat_count+1)))
+    complete = [runs for case_id,runs in trials.items()
+                if len(runs) == repeat_count and identified(observed[case_id])]
+    excluded = [{"case_id":case_id,"observed_attempts":len(rows),
+                 "valid_attempts":len(trials.get(case_id,[])),"required_attempts":repeat_count,
+                 "attempt_identity_verified":identified(rows)}
+                for case_id,rows in sorted(observed.items())
+                if not identified(rows) or len(trials.get(case_id,[])) != repeat_count]
     stability = []
     for k in range(1, repeat_count + 1):
         combinations = len(complete) * comb(repeat_count, k)
@@ -311,6 +324,9 @@ def _stability(live_runs: list[dict], repeat_count: int) -> list[dict]:
         stability.append({
             "k": k, "cases": len(complete), "successful_subsets": successful,
             "total_subsets": combinations, "rate": successful / combinations if combinations else None,
+            "cases_with_attempt_records":len(observed),"excluded_cases":len(excluded),"excluded":excluded,
+            "coverage_among_recorded_cases":len(complete)/len(observed) if observed else None,
+            "rate_all_recorded":successful/combinations if combinations and not excluded else None,
         })
     return stability
 

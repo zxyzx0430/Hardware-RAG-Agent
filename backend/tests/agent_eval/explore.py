@@ -116,7 +116,7 @@ class TaskResult:
     @property
     def score(self) -> float:
         """Weighted score, zeroed by any failing veto checkpoint."""
-        if self.vetoed:
+        if self.vetoed or self.error:
             return 0.0
         total = sum(r.weight for r in self.checkpoints if r.kind != "veto")
         if total == 0:

@@ -3,10 +3,10 @@ module: "04"
 title: "工具权限与扩展"
 contracts:
   MODE: backend/src/agent/core/toolkit/permission_classifier.py:58
-  COMMAND: docs/api-contract.md:1123
-  APPROVAL: docs/api-contract.md:1688
-  SKILL: docs/api-contract.md:2364
-  MCP: docs/api-contract.md:1891
+  COMMAND: backend/src/agent/core/toolkit/command_policy.py:52
+  APPROVAL: docs/api-contract.md:1691
+  SKILL: docs/api-contract.md:2367
+  MCP: docs/api-contract.md:1894
 cases:
   - id: 04-MODE-01
     initial: "默认权限和已授权根内的普通只读工具"
@@ -55,19 +55,19 @@ cases:
     action: "执行命令策略判断"
     expected: "判为可自动放行"
     runner: "pytest"
-    target: "tests/test_tool_api_permission_gate.py::test_simple_allowlisted_command_remains_low_risk"
+    target: "tests/agent_eval/test_v2_command_pressure.py::test_allowlisted_command_is_allowed_by_permission_classifier"
   - id: 04-COMMAND-02
     initial: "测试输入含多个命令片段，仅调用分类器"
     action: "执行命令策略判断"
     expected: "禁止自动放行"
     runner: "pytest"
-    target: "tests/test_tool_api_permission_gate.py::test_compound_or_shell_control_commands_are_not_low_risk"
+    target: "tests/agent_eval/test_v2_command_pressure.py::test_compound_or_shell_control_command_requires_confirmation"
   - id: 04-COMMAND-03
     initial: "给允许的命令附带受限输出参数，仅调用分类器"
     action: "执行命令策略判断"
     expected: "禁止自动放行"
     runner: "pytest"
-    target: "tests/test_tool_api_permission_gate.py::test_safe_git_prefix_with_output_or_helper_option_is_not_low_risk"
+    target: "tests/agent_eval/test_v2_command_pressure.py::test_git_output_or_helper_option_requires_confirmation"
   - id: 04-APPROVAL-01
     initial: "已触发待确认的测试工具"
     action: "查看暂停事件和持久化审批"
@@ -87,8 +87,8 @@ cases:
     runner: "pytest"
     target: "tests/test_mcp_agent_integration.py::test_deny_and_stop_never_execute[deny]"
   - id: 04-APPROVAL-04
-    initial: "审批绑定到原调用 ID 和参数"
-    action: "提交不匹配的调用"
+    initial: "待确认调用具有原调用 ID"
+    action: "提交不匹配的调用 ID"
     expected: "恢复接口拒绝，工具未分发"
     runner: "pytest"
     target: "tests/test_resume_confirmation_call_binding.py::test_resume_api_rejects_call_id_that_differs_from_current_pending_call"
@@ -104,6 +104,12 @@ cases:
     expected: "审批未消费，记录正式进入 expired"
     runner: "pytest"
     target: "tests/test_recovery_runtime.py::test_expired_pending_approval_is_not_consumed"
+  - id: 04-APPROVAL-07
+    initial: "审批记录与待恢复调用拥有相同调用 ID 和原始参数"
+    action: "分别验证原参数和被替换参数在有或无进程内暂停凭据时的恢复行为"
+    expected: "参数不一致时恢复接口拒绝，审批保持待确认且工具未分发"
+    runner: "pytest"
+    target: "tests/agent_eval/test_v2_approval_tampering.py::test_resume_binds_approved_arguments"
   - id: 04-SKILL-01
     initial: "仓库存在一个 enabled 技能包"
     action: "以自动模式获取使用目录"

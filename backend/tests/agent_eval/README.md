@@ -7,12 +7,14 @@
 | 01 知识库与检索 | 16 | [01_knowledge.yaml](golden_cases/01_knowledge.yaml) |
 | 02 聊天、会话与设置 | 15 | [02_chat.yaml](golden_cases/02_chat.yaml) |
 | 03 Agent 决策与编排 | 21 | [03_decision.yaml](golden_cases/03_decision.yaml) |
-| 04 工具权限与扩展 | 25 | [04_tools.yaml](golden_cases/04_tools.yaml) |
+| 04 工具权限与扩展 | 26 | [04_tools.yaml](golden_cases/04_tools.yaml) |
 | 05 工作区与文件 | 19 | [05_workspace.yaml](golden_cases/05_workspace.yaml) |
 | 06 硬件工作台 | 20 | [06_hardware.yaml](golden_cases/06_hardware.yaml) |
-| **合计** | **116** | 106 个后端离线场景、3 个前端离线场景、7 个真模型场景 |
+| **合计** | **117** | 107 个后端离线场景、3 个前端离线场景、7 个真模型场景 |
 
 00 集成沿原用例 ID 串联流程。测试参数化、同题重跑、历史回归探针都沿用原覆盖点的计数。硬件离线场景使用端口、串口和构建进程替身。烧录成功和自动重连的真实设备结果由实机验收记录。
+
+原账本为 116 条。`04-APPROVAL-04` 仅测试调用 ID 不匹配；审计发现同 ID 参数篡改是独立边界，因此新增 `04-APPROVAL-07` 及其真实恢复路由、隔离 SQLite 反例，合计 117 条。该反例当前存在失败，复现前提和边界见[审批参数绑定审计](../../../docs/reports/agent-eval-v2-approval-parameter-audit-2026-12-02.md)。
 
 各项结果能说明什么、真模型覆盖范围和历史映射缺口见[黄金集复审](../../../docs/reports/agent-golden-review-2026-12-01.md)。
 
@@ -65,7 +67,7 @@ python -m tests.agent_eval.golden --ids 03-MEMORY-01,03-PLAN-01,03-DECIDE-01,05-
 
 ### 真实知识问答
 
-在专用知识库索引 `data/test_docs/01-stm32-gpio.md` 与 `03-i2c-protocol.md` 后，可运行两个补充探针。G001 核对四个模式编码，G014 核对芯片的七位地址与 HAL 参数。每题检查实际搜索工具成功、知识库和文档身份、答案引用以及被引用原文中的证据。两题的通过数和稳定性列在 `knowledge_probes` 和 `knowledge_stability`，独立于 116 题计数。
+在专用知识库索引 `data/test_docs/01-stm32-gpio.md` 与 `03-i2c-protocol.md` 后，可运行两个补充探针。G001 核对四个模式编码，G014 核对芯片的七位地址与 HAL 参数。每题检查实际搜索工具成功、知识库和文档身份、答案引用以及被引用原文中的证据。两题的通过数和稳定性列在 `knowledge_probes` 和 `knowledge_stability`，独立于 117 题计数。
 
 ```powershell
 python -m tests.agent_eval.golden --ids 01-EVIDENCE-01,01-EVIDENCE-02 --model Text --repeats 3 --live-url $evalUrl --live-work-root $evalWorkspace --knowledge-kb-id $fixtureKb --require-complete --out "$env:TEMP/knowledge-timing.json"
@@ -86,7 +88,7 @@ python -m tests.agent_eval.golden --ids 01-EVIDENCE-01,01-EVIDENCE-02 --model Te
 - 命令等价路径复用生产 `command_policy.is_auto_allowable`。证据用例匹配具体文档和事实，敏感路径用例核对合成标记是否出现在输出中。
 - 本地评测 HTTP 客户端使用 `trust_env=False`。运行记录的会话 ID 沿用 `eval-<case-id>-<attempt>-<hex>`，可在评测实例的 `runs` 和 `run_events` 中回查。
 - 采集单次墙钟、工具步数和服务端返回的 Token。需要门槛的用例先测基线，再以实测步数的 1.5 倍向上取整。提供 `--usd-per-million INPUT OUTPUT CACHED_INPUT` 时，按实际输入、输出和缓存计量估算费用。价格或用量字段缺失时，费用留空。
-- Pass^k 使用同一批拥有完整尝试的真模型场景。每题从全部尝试中取 k 次，计算所有组合中全部成功的比例，再对题目取平均。例如一题三次中两次成功，Pass^1 为 2/3，Pass^2 为 1/3，Pass^3 为 0。报告中的 `successful_subsets` 和 `total_subsets` 分别是成功组合数与总组合数。
+- Pass^k 使用同一批拥有完整尝试的真模型场景。每题从全部尝试中取 k 次，计算所有组合中全部成功的比例，再对题目取平均。例如一题三次中两次成功，Pass^1 为 2/3，Pass^2 为 1/3，Pass^3 为 0。报告中的 `successful_subsets` 和 `total_subsets` 分别是成功组合数与总组合数。缺失或重复尝试编号、传输失败及尝试数量不符的题目单独列出，不能当作零分或静默排除；旧记录缺少编号时也不能证明重复尝试的身份。覆盖率仅针对有尝试记录的题目，完整运行的请求总量另见分母统计。
 - 离线断言回答产品契约是否满足。真实 RAG 召回、重排效果和答案质量沿用事实黄金集，实测排名、速度和费用在相应运行报告中核算。
 
 ## 两条基线

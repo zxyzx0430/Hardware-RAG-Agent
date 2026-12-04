@@ -4,7 +4,7 @@ title: "Agent 决策与编排"
 contracts:
   DECIDE: backend/src/agent/agent_factory.py:1660
   CHAIN: backend/tests/agent_eval/cases/agent_core.yaml:91
-  PLAN: docs/completed.md:5
+  PLAN: backend/src/agent/tools/groups/execution/submit_plan.py:38
   MEMORY: backend/tests/memory_v2_eval/scenarios.json:6
   CONTEXT: backend/tests/test_autocompact_failure_preservation.py:83
 cases:

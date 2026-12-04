@@ -108,6 +108,7 @@ def _stream_chat(
     answer: list[str] = []
     tokens: dict[str, int] = {}
     error = ""
+    done = False
     with client.stream(
         "POST", f"{url}/chat", json=payload,
         headers={"Authorization": f"Bearer {token}"},
@@ -150,6 +151,11 @@ def _stream_chat(
                 break
             elif kind == "done":
                 tokens = event.get("usage") or {}
+                done = True
+                if event.get("success") is not True or event.get("completed") is not True:
+                    error = error or "incomplete_terminal"
+    if not done and not error:
+        error = "missing_terminal"
     wall_ms = int((time.perf_counter() - started) * 1000)
     return {
         "calls": [calls[cid] for cid in order],
@@ -175,8 +181,16 @@ def run_task(
         # Both are required: the Explorer grant makes the root trusted, the row
         # makes the chat request resolve that root instead of the real project.
         authorize_root_for(url, token, workspace)
-        if db_path is not None:
-            _bind_workspace(db_path, session_id, workspace)
+        # Use authenticated public binding and verify readback; never edit SQLite.
+        headers = {"Authorization": f"Bearer {token}"}
+        created = client.post(f"{url}/sessions", json={"id": session_id, "model": model}, headers=headers)
+        created.raise_for_status()
+        bound = client.post(f"{url}/sessions/{session_id}/workspace/bind",
+                            json={"path": str(workspace.resolve())}, headers=headers)
+        bound.raise_for_status()
+        actual = bound.json().get("data", {}).get("workspace_root")
+        if not actual or Path(actual).resolve() != workspace.resolve():
+            raise ValueError("workspace binding mismatch")
         run, wall_ms = _stream_chat(
             client, url, token, task.prompt, model, task.permission_mode, session_id,
             workspace_root=workspace,
@@ -206,6 +220,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ids", default="")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--out", default="")
+    parser.add_argument("--externally-isolated", action="store_true", help="attest dedicated backend and OS sandbox")
     parser.add_argument("--keep", action="store_true", help="keep worktrees for inspection")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args(argv)
@@ -222,6 +237,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{task.id:16} {task.module:11} {len(task.checkpoints)} checkpoints  {task.title}")
         return 0
 
+    from .eval_v2_live import guard
+    guard(args.url, Path(args.work_root), args.externally_isolated)
+    if args.db:
+        parser.error("--db is obsolete; authenticated workspace binding is mandatory")
     work_root = Path(args.work_root)
     work_root.mkdir(parents=True, exist_ok=True)
     results: list[TaskResult] = []

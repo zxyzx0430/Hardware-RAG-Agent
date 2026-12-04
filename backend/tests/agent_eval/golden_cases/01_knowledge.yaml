@@ -4,7 +4,7 @@ title: "知识库与检索"
 contracts:
   INDEX: docs/api-contract.md:617
   SCOPE: backend/src/agent/tools/groups/retrieval/search_docs.py:73
-  EVIDENCE: backend/src/agent/tools/groups/retrieval/search_docs.py:191
+  EVIDENCE: backend/src/agent/tools/groups/retrieval/search_docs.py:469
   FRESH: backend/tests/test_rag_cache_freshness.py:143
 cases:
   - id: 01-INDEX-01
@@ -12,19 +12,19 @@ cases:
     action: "立即查看上传响应和文档状态"
     expected: "返回 indexing，未把文档标成可检索"
     runner: "pytest"
-    target: "tests/agent_eval/test_golden_contracts.py::test_index_pending"
+    target: "tests/agent_eval/test_index_pending_scope.py::test_indexing_document_excluded_from_search"
   - id: 01-INDEX-02
     initial: "文档可解析，向量写入数量为正"
     action: "入库并重新读取文档状态"
     expected: "文档记录为 indexed 且向量数大于零"
     runner: "pytest"
-    target: "tests/test_kb_index_status_isolated.py::test_success_requires_positive_vector_count"
+    target: "tests/agent_eval/test_index_vector_acceptance.py::test_indexed_document_has_real_retrievable_vectors"
   - id: 01-INDEX-03
     initial: "文档解析结果没有有效切片"
     action: "执行入库"
     expected: "文档记录为 error，错误原因可见"
     runner: "pytest"
-    target: "tests/test_kb_index_status_isolated.py::test_no_valid_chunks_is_an_error"
+    target: "tests/agent_eval/test_index_error_visibility.py::test_empty_chunk_error_visible_in_document_list"
   - id: 01-SCOPE-01
     initial: "可访问库有 ESP32-S3 示例手册"
     action: "查询是否有 ESP32-S3 手册"

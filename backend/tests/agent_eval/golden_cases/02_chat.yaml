@@ -3,9 +3,9 @@ module: "02"
 title: "聊天、会话与设置"
 contracts:
   STREAM: docs/api-contract.md:513
-  SESSION: docs/api-contract.md:1318
+  SESSION: docs/api-contract.md:1167
   RECOVER: backend/app/api/runs.py:300
-  CONFIG: docs/api-contract.md:1424
+  CONFIG: docs/api-contract.md:571
 cases:
   - id: 02-STREAM-01
     initial: "一个已授权的新会话和固定成功模型"

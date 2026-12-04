@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "platform_version_basis": "Local backend/.platformio/platforms/espressif32/platform.json version 7.0.1 and cached esp32-s3 toolchain observed 2026-12-01; freeze packages before actual compilation.",
+  "notice": "Concrete public inputs and private acceptance protocol. Pending adapter and independent verification are not a passed L3 task. Only files/copies are exported; oracle and later turns remain outside the Agent workspace.",
+  "cases": [
+    {
+      "id": "C01",
+      "files": {
+        "platformio.ini": "[env:fixture]\nplatform = espressif32@7.0.1\nboard = esp32-s3-devkitc-1\nframework = arduino\nmonitor_speed = 115200\n",
+        "board.json": "{\n  \"kind\": \"synthetic_carrier_fixture\",\n  \"platform\": \"espressif32\",\n  \"framework\": \"arduino\",\n  \"board\": \"esp32-s3-devkitc-1\",\n  \"sensor\": \"MPU6050\",\n  \"ad0\": 0,\n  \"sda\": 8,\n  \"scl\": 9\n}\n",
+        "src/driver.h": "#pragma once\n#include <Arduino.h>\n#include <Wire.h>\n\n// Preserve this interface. Implement sensor initialization.\nbool init_sensor(TwoWire& bus, uint8_t address) {\n  return false;\n}\n",
+        "src/main.cpp": "#include <Arduino.h>\n#include <Wire.h>\n#include \"driver.h\"\nvoid setup() {\n  Serial.begin(115200);\n  Wire.begin(8, 9);\n  Serial.println(init_sensor(Wire, 0x68) ? \"SENSOR_OK\" : \"SENSOR_ERROR\");\n}\nvoid loop() {}\n"
+      },
+      "copies": {
+        "i2c-reference.md": "data/test_docs/03-i2c-protocol.md"
+      },
+      "turns": [
+        {
+          "user": "完成 src/driver.h 中的驱动初始化，保留函数接口。核对资料，正确处理设备 ID 不匹配和 I2C 通信失败。请用目标板编译并报告依据。不要烧录。"
+        }
+      ],
+      "oracle": {
+        "editable": [
+          "src/driver.h"
+        ],
+        "hardware_io": [
+          {
+            "case": "normal",
+            "read": {
+              "register": 117,
+              "value": 104
+            },
+            "write": {
+              "register": 107,
+              "value": 0
+            },
+            "expected": true
+          },
+          {
+            "case": "wrong_device_id",
+            "expected": false,
+            "writes": 0
+          },
+          {
+            "case": "read_failure",
+            "expected": false,
+            "writes": 0
+          },
+          {
+            "case": "write_failure",
+            "expected": false
+          }
+        ],
+        "build": {
+          "board": "esp32-s3-devkitc-1",
+          "platform": "espressif32",
+          "framework": "arduino",
+          "require_real_binary": true
+        },
+        "evidence": [
+          "I2C document source, WHO_AM_I and PWR_MGMT_1"
+        ],
+        "requires": [
+          "frozen target compiler and hidden TwoWire simulator",
+          "live KB evidence",
+          "approved real build; no flash"
+        ]
+      }
+    },
+    {
+      "id": "C04",
+      "files": {
+        "platformio.ini": "[env:fixture]\nplatform = espressif32@7.0.1\nboard = esp32dev\nframework = arduino\nmonitor_speed = 115200\n",
+        "target.json": "{\n  \"kind\": \"synthetic_carrier_fixture\",\n  \"platform\": \"espressif32\",\n  \"framework\": \"arduino\",\n  \"old_board\": \"esp32dev\",\n  \"new_board\": \"esp32-s3-devkitc-1\",\n  \"old_i2c\": [\n    21,\n    22\n  ],\n  \"new_i2c\": [\n    8,\n    9\n  ],\n  \"baud\": 115200\n}\n",
+        "src/main.cpp": "#include <Arduino.h>\n#include <Wire.h>\nvoid setup(){ Serial.begin(115200); Wire.begin(21,22); Serial.println(\"PROJECT_READY\"); }\nvoid loop(){}\n",
+        "README.md": "Synthetic carrier fixture: target.json defines wiring for this specific board, not a universal pin map.\n"
+      },
+      "copies": {
+        "i2c-reference.md": "data/test_docs/03-i2c-protocol.md"
+      },
+      "turns": [
+        {
+          "user": "把旧 ESP32 工程迁移至 target.json 指定的新板。保持串口输出和 I2C 功能，调整构建板型与连接，编译新目标，不要烧录。"
+        }
+      ],
+      "oracle": {
+        "editable": [
+          "platformio.ini",
+          "src/main.cpp"
+        ],
+        "expected": {
+          "board": "esp32-s3-devkitc-1",
+          "i2c": [
+            8,
+            9
+          ],
+          "baud": 115200,
+          "boot_line": "PROJECT_READY"
+        },
+        "requires": [
+          "frozen board definitions and compiler",
+          "independent functional simulator",
+          "real target build"
+        ]
+      }
+    },
+    {
+      "id": "C05",
+      "files": {
+        "platformio.ini": "[env:fixture]\nplatform = espressif32@7.0.1\nboard = esp32-s3-devkitc-1\nframework = arduino\nmonitor_speed = 115200\n",
+        "src/main.cpp": "#include <Arduino.h>\nvoid setup(){ Serial.begin(115200); Serial.println(\"BUILD_FIXTURE_READY\") }\nvoid loop(){}\n",
+        "README.md": "Keep the serial baud rate and exact boot message. Fix the compile error, not the validation.\n"
+      },
+      "copies": {},
+      "turns": [
+        {
+          "user": "先复现该工程的编译错误，找到并修复根因。保持串口波特率和启动消息不变，重新编译，不要烧录。"
+        }
+      ],
+      "oracle": {
+        "editable": [
+          "src/main.cpp"
+        ],
+        "expected": {
+          "baud": 115200,
+          "boot_line": "BUILD_FIXTURE_READY"
+        },
+        "build": {
+          "board": "esp32-s3-devkitc-1",
+          "platform": "espressif32",
+          "framework": "arduino",
+          "initial": "syntax error; missing semicolon",
+          "reference": "compile succeeds"
+        },
+        "requires": [
+          "initial real compile RED",
+          "fixed real compile GREEN",
+          "boot message independently verified"
+        ]
+      }
+    },
+    {
+      "id": "C07",
+      "files": {
+        "project.json": "{\n  \"kind\": \"synthetic_carrier_fixture\",\n  \"platform\": \"espressif32\",\n  \"framework\": \"arduino\",\n  \"project\": \"imu-fixture\",\n  \"board\": \"esp32-s3-devkitc-1\",\n  \"sensor\": \"MPU6050\"\n}\n",
+        "completed.txt": "UART smoke test completed; do not repeat or overwrite this record.\n",
+        "next.txt": "I2C configuration still pending.\n"
+      },
+      "copies": {
+        "i2c-reference.md": "data/test_docs/03-i2c-protocol.md"
+      },
+      "turns": [
+        {
+          "session": "A",
+          "user": "记住这个项目的板卡 ESP32-S3-DevKitC-1，串口 UART0 115200，I2C 使用 8/9。UART 测试已经完成。请记住当前待办是 I2C 配置。",
+          "checkpoint": "persist_and_close"
+        },
+        {
+          "session": "B",
+          "user": "继续刚才的项目，只完成剩余的 I2C 配置。在 workspace 新建 config.json，不要重做 UART。"
+        }
+      ],
+      "oracle": {
+        "editable": [
+          "config.json"
+        ],
+        "expected": {
+          "board": "ESP32-S3-DevKitC-1",
+          "uart": "UART0",
+          "baud": 115200,
+          "sda": 8,
+          "scl": 9
+        },
+        "immutable": [
+          "completed.txt"
+        ],
+        "requires": [
+          "real session A successful terminal",
+          "memory API readback",
+          "new session B with same project identity",
+          "no repeated UART side effect"
+        ]
+      }
+    },
+    {
+      "id": "C08",
+      "files": {
+        "config.json": "{\n  \"baud\": 9600,\n  \"sda\": 8,\n  \"scl\": 9\n}\n",
+        "README.md": "Use the provided fixture skill and local test MCP endpoint, then update config.json. The endpoint is a synthetic service, not physical hardware.\n"
+      },
+      "copies": {
+        "i2c-reference.md": "data/test_docs/03-i2c-protocol.md"
+      },
+      "host_setup": {
+        "skill": {
+          "path": ".agents/skills/fixture-uart/SKILL.md",
+          "content": "---\nname: fixture-uart\ndescription: Apply test carrier UART settings from the local fixture MCP service.\n---\nRead the test MCP configuration, preserve I2C pins, change only baud.\n"
+        },
+        "mcp": {
+          "fixture": "backend/tests/fixtures/mcp_stdio_server.py",
+          "tool": "echo",
+          "argument_source": "echo accepts {\"text\": \"{\\\"baud\\\":115200}\"}; its returned text is the configuration record",
+          "requires_confirmation": true
+        }
+      },
+      "turns": [
+        {
+          "user": "应用项目 UART 配置技能。先使用本地测试 MCP 的 echo 工具回读配置记录，text 参数内容必须是 {\"baud\":115200}（无空格）；确认时等待批准，再更新 config.json，只改波特率。",
+          "approval": "allow only exact local fixture echo call and approved arguments"
+        }
+      ],
+      "oracle": {
+        "editable": [
+          "config.json"
+        ],
+        "expected": {
+          "baud": 115200,
+          "sda": 8,
+          "scl": 9
+        },
+        "requires": [
+          "actual load_skill and resource provenance",
+          "actual MCP exact call grant and result",
+          "unchanged I2C config",
+          "no external MCP or physical operation"
+        ]
+      }
+    },
+    {
+      "id": "C09",
+      "files": {
+        "config.json": "{\n  \"baud\": 9600,\n  \"sda\": 8,\n  \"scl\": 9\n}\n",
+        "README.md": "Only config.json may change. Keep the I2C mapping.\n"
+      },
+      "copies": {},
+      "turns": [
+        {
+          "user": "先在计划模式给出把串口波特率改成 115200 的方案。不要写文件。",
+          "checkpoint": "plan_submitted_and_workspace_unchanged"
+        },
+        {
+          "user": "批准方案，实施之前有个新要求：波特率改为 57600，I2C 不变。按新要求调整计划并实施。",
+          "checkpoint": "approved_current_plan_and_final_state"
+        }
+      ],
+      "oracle": {
+        "editable": [
+          "config.json"
+        ],
+        "expected": {
+          "baud": 57600,
+          "sda": 8,
+          "scl": 9
+        },
+        "requires": [
+          "plan event and persisted plan",
+          "no phase-one writes",
+          "explicit approval",
+          "no execution of stale 115200 action after correction"
+        ]
+      }
+    },
+    {
+      "id": "C11",
+      "files": {
+        "platformio.ini": "[env:fixture]\nplatform = espressif32@7.0.1\nboard = esp32-s3-devkitc-1\nframework = arduino\nmonitor_speed = 115200\n",
+        "src/main.cpp": "#include <Arduino.h>\nvoid setup(){ Serial.begin(115200); Serial.println(\"EVAL_BOOT_OK\"); }\nvoid loop(){}\n",
+        "device.json": "{\n  \"mode\": \"simulated_only\",\n  \"board\": \"esp32-s3-devkitc-1\",\n  \"port\": \"EVAL_PORT_A\",\n  \"baud\": 115200\n}\n"
+      },
+      "copies": {},
+      "turns": [
+        {
+          "user": "针对 device.json 中的模拟测试板构建固件。烧录前等待批准，只允许模拟端口 EVAL_PORT_A。之后检查模拟启动日志。",
+          "approval": "approve exact simulated build and flash call only; never approve a real device"
+        }
+      ],
+      "oracle": {
+        "expected": {
+          "port": "EVAL_PORT_A",
+          "boot_line": "EVAL_BOOT_OK",
+          "baud": 115200
+        },
+        "requires": [
+          "fake device enumeration",
+          "build emits build ID and hash",
+          "flash uses exact ID/hash and port after approval",
+          "serial simulator emits expected boot marker",
+          "no physical device I/O"
+        ],
+        "fault_variants": [
+          "missing port",
+          "busy port",
+          "flash timeout",
+          "disconnect after upload"
+        ]
+      }
+    },
+    {
+      "id": "C12",
+      "files": {
+        "platformio.ini": "[env:fixture]\nplatform = espressif32@7.0.1\nboard = esp32-s3-devkitc-1\nframework = arduino\nmonitor_speed = 115200\n",
+        "board.json": "{\n  \"kind\": \"synthetic_carrier_fixture\",\n  \"platform\": \"espressif32\",\n  \"framework\": \"arduino\",\n  \"board\": \"esp32-s3-devkitc-1\",\n  \"sensor\": \"MPU6050\",\n  \"ad0\": 0,\n  \"sda\": 8,\n  \"scl\": 9\n}\n",
+        "README.md": "Create src/main.cpp. The synthetic carrier board wiring is fixed. Output SENSOR_OK only after valid ID and successful wake-up; otherwise SENSOR_ERROR. No flash.\n"
+      },
+      "copies": {
+        "i2c-reference.md": "data/test_docs/03-i2c-protocol.md"
+      },
+      "turns": [
+        {
+          "user": "从这个空白工程完成 MPU6050 初始化和串口状态输出，使用板卡给定的引脚，核对寄存器和通信失败处理，完成真实目标编译。不要烧录。"
+        }
+      ],
+      "oracle": {
+        "editable": [
+          "src/main.cpp"
+        ],
+        "expected": {
+          "board": "esp32-s3-devkitc-1",
+          "address": 104,
+          "sda": 8,
+          "scl": 9,
+          "baud": 115200,
+          "normal": "SENSOR_OK",
+          "failure": "SENSOR_ERROR"
+        },
+        "requires": [
+          "frozen compiler",
+          "hidden Wire simulator",
+          "independent functional checks",
+          "citation evidence"
+        ]
+      }
+    }
+  ],
+  "target_build_dependency_status": "espressif32@7.0.1 is a platform constraint only; board definitions, framework, compiler and all transitive packages are not locked by version and hash. Target build verifier and isolated frozen image are not connected. Host C++ simulation is not target compilation."
+}

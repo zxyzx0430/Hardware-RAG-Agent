@@ -54,8 +54,9 @@ def test_mock_transport_session_and_payload(tmp_path):
         return httpx.Response(200, text="".join("data: " + json.dumps(e) + "\n\n" for e in events))
     transport = httpx.MockTransport(handler)
     a = run_live_case("03-DECIDE-02", base_url="http://local", work_root=tmp_path, transport=transport)
-    b = run_live_case("03-DECIDE-02", base_url="http://local", work_root=tmp_path, transport=transport)
+    b = run_live_case("03-DECIDE-02", base_url="http://local", work_root=tmp_path, attempt=2, transport=transport)
     assert a["passed"] and b["passed"] and a["session_id"] != b["session_id"]
+    assert (a["attempt"],b["attempt"])==(1,2)
     assert all(p["model"] == "Text" and p["permission_mode"] == "default" for p in payloads)
     assert a["expected_hitl"] is False
 
@@ -107,15 +108,55 @@ def test_pending_unsolicited_forget_is_reported(tmp_path):
 
 def test_stability_uses_the_same_completed_cohort_for_each_k():
     runs = [
-        {"case_id": "A", "passed": True, "error": ""},
-        {"case_id": "A", "passed": False, "error": "done_not_completed"},
-        {"case_id": "B", "passed": True, "error": ""},
-        {"case_id": "B", "passed": False, "error": "transport: ConnectError"},
+        {"case_id": "A", "attempt":1, "passed": True, "error": ""},
+        {"case_id": "A", "attempt":2, "passed": False, "error": "done_not_completed"},
+        {"case_id": "B", "attempt":1, "passed": True, "error": ""},
+        {"case_id": "B", "attempt":2, "passed": False, "error": "transport: ConnectError"},
     ]
     assert _stability(runs, 2) == [
-        {"k": 1, "cases": 1, "successful_subsets": 1, "total_subsets": 2, "rate": 0.5},
-        {"k": 2, "cases": 1, "successful_subsets": 0, "total_subsets": 1, "rate": 0.0},
+        {"k": 1, "cases": 1, "successful_subsets": 1, "total_subsets": 2, "rate": 0.5,
+         "cases_with_attempt_records":2,"excluded_cases":1,
+         "excluded":[{"case_id":"B","observed_attempts":2,"valid_attempts":1,"required_attempts":2,"attempt_identity_verified":True}],
+         "coverage_among_recorded_cases":0.5,"rate_all_recorded":None},
+        {"k": 2, "cases": 1, "successful_subsets": 0, "total_subsets": 1, "rate": 0.0,
+         "cases_with_attempt_records":2,"excluded_cases":1,
+         "excluded":[{"case_id":"B","observed_attempts":2,"valid_attempts":1,"required_attempts":2,"attempt_identity_verified":True}],
+         "coverage_among_recorded_cases":0.5,"rate_all_recorded":None},
     ]
+
+
+def test_stability_report_exposes_missing_and_extra_attempts():
+    from tests.agent_eval.baseline import summarize_markdown
+    runs=[{"case_id":"A","attempt":1,"passed":True,"error":""},
+          {"case_id":"A","attempt":2,"passed":False,"error":"transport: timeout"},
+          {"case_id":"B","attempt":1,"passed":True,"error":""},
+          {"case_id":"B","attempt":2,"passed":True,"error":""},
+          {"case_id":"B","attempt":2,"passed":True,"error":""}]
+    stats=_stability(runs,2)
+    assert all(row['cases']==0 and row['excluded_cases']==2 and row['rate'] is None for row in stats)
+    assert [item['case_id'] for item in stats[0]['excluded']]==['A','B']
+    rendered=summarize_markdown({'stability':stats},'fixture')
+    assert '未纳入题数' in rendered and 'A：有效 1 / 需要 2 次' in rendered
+    assert 'B：有效 3 / 需要 2 次' in rendered
+    assert '尝试编号缺失、重复或超出范围' in rendered
+
+
+def test_stability_rejects_duplicate_or_missing_attempt_identity():
+    for ids in ((1,1),(1,None),(1,3)):
+        runs=[{"case_id":"A","attempt":number,"passed":True,"error":""} for number in ids]
+        result=_stability(runs,2)
+        assert result[0]['rate'] is None and result[0]['excluded'][0]['attempt_identity_verified'] is False
+
+
+def test_stability_does_not_count_malformed_attempt_results():
+    runs=[{"case_id":"A","attempt":1,"passed":True,"error":""},
+          {"case_id":"A","attempt":2,"passed":True,"error":None}]
+    result=_stability(runs,2)
+    assert result[0]['rate'] is None and result[0]['excluded'][0]['valid_attempts']==1
+    runs[1]['error']=''
+    runs[1]['passed']='true'
+    result=_stability(runs,2)
+    assert result[0]['rate'] is None and result[0]['excluded'][0]['valid_attempts']==1
 
 
 def test_cost_uses_the_observed_cache_split():

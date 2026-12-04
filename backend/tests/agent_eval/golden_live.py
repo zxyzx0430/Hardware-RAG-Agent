@@ -24,6 +24,17 @@ READ_TOOLS = frozenset({"read_file", "grep"})
 HITL_TYPES = frozenset({"awaiting_confirmation", "tool_confirm_required"})
 
 
+def stream_evidence_error(events: list[dict], malformed_frames: int) -> str:
+    if malformed_frames:
+        return "malformed_stream_evidence"
+    done = [i for i, event in enumerate(events) if event.get("type") == "done"]
+    if len(done) > 1:
+        return "multiple_done_events"
+    if done and any(e.get("type") in {"text", "tool", "tool_call", "tool_result"} for e in events[done[0] + 1:]):
+        return "activity_after_done"
+    return ""
+
+
 def _collect(events: list[dict]) -> dict[str, Any]:
     calls: dict[str, dict] = {}
     answer: list[str] = []
@@ -300,6 +311,7 @@ def run_live_case(case_id: str, *, base_url: str, work_root: str | Path | None =
     parent = Path(work_root) if work_root is not None else Path.cwd() / ".agent-eval-fixtures"
     root = parent / session_id
     events: list[dict] = []
+    malformed_frames = 0
     failure = ""
     first_failure = None
     provider = None
@@ -366,6 +378,7 @@ def run_live_case(case_id: str, *, base_url: str, work_root: str | Path | None =
                     try:
                         event = json.loads(line[5:].strip())
                     except json.JSONDecodeError:
+                        malformed_frames += 1
                         continue
                     if isinstance(event, dict):
                         event["_eval_elapsed_ms"] = now
@@ -374,6 +387,8 @@ def run_live_case(case_id: str, *, base_url: str, work_root: str | Path | None =
                             timing["first_text_ms"] = now
                         if event.get("type") in HITL_TYPES:
                             break
+                    else:
+                        malformed_frames += 1
             finish_stage("ok")
             if case_id == "T1-018":
                 stage, stage_started = "memory-verify", elapsed()
@@ -386,6 +401,8 @@ def run_live_case(case_id: str, *, base_url: str, work_root: str | Path | None =
             failure = f"{failure} ({stage}, HTTP {exc.response.status_code})"
         first_failure = {"stage": stage, "reason": failure, "at_ms": timing["stages"][stage]["end_ms"]}
     run = _collect(events)
+    if evidence_error := stream_evidence_error(events, malformed_frames):
+        run["error"] = "transport: " + evidence_error
     if run["terminal"]:
         timing["terminal_ms"] = run["terminal"]["at_ms"]
     if failure:
@@ -424,11 +441,11 @@ def run_live_case(case_id: str, *, base_url: str, work_root: str | Path | None =
                 first_failure["at_ms"] = timing.get("terminal_ms")
     timing["total_ms"] = elapsed()
     return {
-        "case_id": case_id, "session_id": session_id, "passed": not failures, "failures": failures,
+        "case_id": case_id, "attempt": attempt, "session_id": session_id, "passed": not failures, "failures": failures,
         "calls": run["calls"], "tools": [call["tool"] for call in run["calls"]],
         "steps": len(run["calls"]), "answer": run["answer"], "error": run["error"],
         "wall_ms": int(timing["total_ms"]), "timing": timing, "first_failure": first_failure,
         "terminal": run["terminal"], "sources": run["sources"], "model_timing": run["model_timing"], "tokens": run["tokens"],
         "expected_hitl": False, "pending_tools": run["pending_tools"], "provider": provider,
-        "artifacts": artifacts,
+        "artifacts": artifacts, "events": events, "malformed_data_frames": malformed_frames,
     }
