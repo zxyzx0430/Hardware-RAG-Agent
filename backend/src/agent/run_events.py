@@ -1757,6 +1757,22 @@ def _is_replay_terminal(event: Mapping[str, Any]) -> bool:
     return not payload.get("awaiting_confirmation")
 
 
+def resume_subscription_cursor(store: RunStore, run_id: str) -> int:
+    """Locate the last stream boundary before recording new resume events.
+
+    Typically this is the paused stream's done. A safe restart can instead
+    have an interruption terminal after that pause; it is also historical
+    and must not terminate the new resume stream.
+    """
+    events = store.list_run_events(run_id)
+    for event in reversed(events):
+        if event.get("type") == DONE_EVENT:
+            return int(event["seq"])
+    # Older interrupted runs may only have persisted the approval event.
+    # Do not replay its confirmation card as part of the resumed stream.
+    return int(events[-1]["seq"]) if events else 0
+
+
 async def iterate_run_events(
     run_id: str,
     after_seq: int = 0,
@@ -1764,6 +1780,7 @@ async def iterate_run_events(
     store: RunStore | None = None,
     bus: RunBus | None = None,
     heartbeat_interval: float = HEARTBEAT_INTERVAL_SECONDS,
+    stop_on_pause: bool = False,
 ) -> AsyncIterator[str]:
     """Replay persisted events, then follow live ones while the run is active."""
     store = store or get_run_store()
@@ -1771,6 +1788,10 @@ async def iterate_run_events(
     queue, unsubscribe = bus.subscribe(run_id)
     last_seq = max(int(after_seq), 0)
     last_type: str | None = None
+
+    def stops_stream(event: Mapping[str, Any]) -> bool:
+        return (stop_on_pause and event.get("type") == DONE_EVENT) or _is_replay_terminal(event)
+
     try:
         for event in store.list_run_events(run_id, after_seq=last_seq):
             seq = int(event["seq"])
@@ -1779,7 +1800,7 @@ async def iterate_run_events(
             yield build_run_event_frame(
                 run_id, seq, _payload_with_type(event["payload"], last_type),
             )
-            if _is_replay_terminal(event):
+            if stops_stream(event):
                 return
 
         run = store.get_run(run_id)
@@ -1796,6 +1817,8 @@ async def iterate_run_events(
                 yield build_run_event_frame(
                     run_id, seq, _payload_with_type(event["payload"], last_type),
                 )
+                if stops_stream(event):
+                    return
             async for frame in _terminal_replay_frames(run_id, status, last_type):
                 yield frame
             return
@@ -1816,7 +1839,7 @@ async def iterate_run_events(
                     yield build_run_event_frame(
                         run_id, seq, _payload_with_type(event["payload"], last_type),
                     )
-                    if _is_replay_terminal(event):
+                    if stops_stream(event):
                         return
                 run = store.get_run(run_id)
                 status = run.get("status") if run is not None else None
@@ -1842,7 +1865,7 @@ async def iterate_run_events(
             yield build_run_event_frame(
                 run_id, seq, _payload_with_type(item["payload"], last_type),
             )
-            if _is_replay_terminal(item):
+            if stops_stream(item):
                 return
     finally:
         unsubscribe()

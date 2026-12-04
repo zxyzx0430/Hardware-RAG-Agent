@@ -3398,6 +3398,7 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
     lease_release_state = {"released": False}
     claimed_restart = False
     resume_registered = False
+    resume_after_seq = 0
     try:
         authorization = getattr(request_snapshot.tool_context, "mcp_authorization", None)
         if authorization is not None:
@@ -3462,6 +3463,7 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
                     },
                 )
             resume_registered = True
+            resume_after_seq = run_events.resume_subscription_cursor(run_store, req.run_id)
             if is_restart_resume:
                 # Atomic transition: two concurrent resumes cannot both claim
                 # the interrupted run.
@@ -3525,6 +3527,8 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
         headers = {"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"}
         if req.run_id is not None:
             headers["X-Run-Id"] = req.run_id
+            headers["X-Resume-After"] = str(resume_after_seq)
+            headers["Access-Control-Expose-Headers"] = "X-Run-Id, X-Resume-After"
 
             async def _finish_resume_run() -> None:
                 try:
@@ -3548,7 +3552,9 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
                 on_finished=_finish_resume_run,
             )
             response = StreamingResponse(
-                run_events.iterate_run_events(req.run_id, 0, store=run_store),
+                run_events.iterate_run_events(
+                    req.run_id, resume_after_seq, store=run_store, stop_on_pause=True,
+                ),
                 media_type="text/event-stream",
                 headers=headers,
             )

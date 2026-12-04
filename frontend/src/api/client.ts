@@ -380,6 +380,8 @@ export interface ApiSSEOptions {
   reconnect?: SSEReconnectOptions;
   /** Called once the run id is known (X-Run-Id header or run_started event). */
   onRunId?: (runId: string) => void;
+  /** Server-selected exclusive cursor on a persisted resume POST. */
+  onResumeCursor?: (runId: string, afterSeq: number) => void;
 }
 
 export interface SSEResult {
@@ -554,6 +556,19 @@ export async function apiSSE(
         if (headerRunId && !runId) {
           runId = headerRunId;
           options.onRunId?.(headerRunId);
+        }
+        const resumeAfter = res.headers?.get("X-Resume-After");
+        if (
+          requestMethod === "POST" && options.onResumeCursor &&
+          headerRunId && headerRunId === runId &&
+          resumeAfter != null && /^\d+$/.test(resumeAfter)
+        ) {
+          const cursor = Number(resumeAfter);
+          if (Number.isSafeInteger(cursor)) {
+            lastSeq = Math.max(lastSeq, cursor);
+            if (lastSeq > 0) lastEventId = `${headerRunId}:${lastSeq}`;
+            options.onResumeCursor(headerRunId, cursor);
+          }
         }
         getLog()("info", "sse", `SSE ${requestPath} connected${runId ? ` (run=${runId})` : ""}`);
         if (connTimer) { clearTimeout(connTimer); connTimer = null; }

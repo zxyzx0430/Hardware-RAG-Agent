@@ -3431,6 +3431,13 @@ export const useChatStore = create<ChatState>((set, get) => {
       },
     }, controller, {
       reconnect: { maxAttempts: 5 },
+      after: runRecord?.lastEventSeq,
+      onResumeCursor: (id, afterSeq) => {
+        const record = get().activeRuns[sid] ?? getActiveRun(sid);
+        if (record?.runId !== id || afterSeq <= record.lastEventSeq) return;
+        const updated = updateRunSeq(sid, id, afterSeq);
+        if (updated) _syncActiveRunState(updated, sid);
+      },
       onRunId: (id) => _beginActiveRun(sid, id),
     });
   },
