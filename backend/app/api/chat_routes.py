@@ -1601,6 +1601,7 @@ async def _run_agent_stream(
             compaction_source_message_ids=compaction_source_message_ids,
             compaction_source_messages=tuple(agent_input["messages"]),
             request_snapshot=snapshot,
+            authenticated_user=authenticated_user,
         ):
             _require_request_snapshot_epochs_current(snapshot, payload.session_id)
             event_type = _sse_event_type(sse)
@@ -1623,6 +1624,56 @@ async def _run_agent_stream(
             )
 
 
+def _owner_history_scope(archive_scope, authenticated_user):
+    """Bind the rolling-history owner scope for a live chat/agent run.
+
+    Compaction reads the V3 source bindings through
+    ``read_rolling_history_v2_compaction_source_bindings``, which requires the
+    store's ``_STORE_BINDING`` ContextVar. Only the session-bootstrap path
+    (``crud._ensure_owner_history_v2_ready``) ever set it before, so on the chat
+    path the read raised ``RollingHistoryOwnerScopeError`` and compaction fell
+    back to a graph-only summary that still overflowed the pressure window.
+    Binding here matches what the frontend's own session setup does, so the
+    V3 source path is actually reachable instead of always failing closed.
+
+    Fail-open is deliberate: a legacy session (no owner binding) or a stale
+    epoch would make ``rolling_history_v2_owner_scope.__enter__`` raise. That
+    must NOT abort the chat -- it should degrade exactly as before (graph-only
+    compaction). So the owner scope is only entered when bootstrap succeeds;
+    any binding error falls back to the previous no-op behaviour.
+    """
+    from contextlib import contextmanager, nullcontext
+
+    if archive_scope is None or not isinstance(authenticated_user, dict):
+        return nullcontext()
+    from app.api.rolling_history_owner_scope import ScopeOrigin
+    from app.api.rolling_revision_store import rolling_history_v2_owner_scope
+
+    @contextmanager
+    def _fail_open():
+        # Guard ONLY entering the scope. Body exceptions must propagate -- if we
+        # wrapped ``yield`` too, a real error inside the agent stream would be
+        # swallowed and re-yielded, raising "generator didn't stop after throw".
+        from contextlib import ExitStack
+
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(rolling_history_v2_owner_scope(
+                    authenticated_user, ScopeOrigin.COMPACTION,
+                ))
+            except Exception:
+                # Legacy/unbootstrapped session, stale epoch, or principal
+                # mismatch: keep the chat alive and let compaction use its
+                # graph-only fallback, exactly as it did before this fix.
+                logger.warning(
+                    "rolling-history owner scope unavailable on chat path; "
+                    "compaction will use graph-only fallback", exc_info=True,
+                )
+            yield
+
+    return _fail_open()
+
+
 async def _stream_agent_in_context(
     agent, agent_input, config, counter, permission_mode, model, tool_context,
     writer_binding=None, writer_lease=None, requested_max_tokens=None,
@@ -1630,6 +1681,7 @@ async def _stream_agent_in_context(
     compaction_source_message_ids: tuple[str | None, ...] | None = None,
     compaction_source_messages: tuple[dict, ...] | None = None,
     request_snapshot: AgentRequestSnapshot | None = None,
+    authenticated_user: dict | None = None,
 ):
     from contextlib import nullcontext
     from src.agent.request_context import activate_tool_context
@@ -1645,17 +1697,18 @@ async def _stream_agent_in_context(
         install_scope = nullcontext()
     with activate_tool_context(tool_context), install_scope:
         with bind_compaction_archive(archive_scope), bind_tool_event_archive(tool_event_scope):
-            with _request_writer_context(
-                writer_binding, writer_lease, model, config, request_snapshot,
-            ):
-                async for event in stream_agent_to_sse(
-                    agent, agent_input, config, counter, permission_mode, model=model,
-                    requested_max_tokens=requested_max_tokens,
-                    context_budget=context_budget,
-                    compaction_source_message_ids=compaction_source_message_ids,
-                    compaction_source_messages=compaction_source_messages,
+            with _owner_history_scope(archive_scope, authenticated_user):
+                with _request_writer_context(
+                    writer_binding, writer_lease, model, config, request_snapshot,
                 ):
-                    yield event
+                    async for event in stream_agent_to_sse(
+                        agent, agent_input, config, counter, permission_mode, model=model,
+                        requested_max_tokens=requested_max_tokens,
+                        context_budget=context_budget,
+                        compaction_source_message_ids=compaction_source_message_ids,
+                        compaction_source_messages=compaction_source_messages,
+                    ):
+                        yield event
 
 
 async def _build_agent_for_payload(
@@ -1928,6 +1981,64 @@ def _require_resume_run(
             },
         )
     return run
+
+
+def _stored_approval_args(row: dict[str, Any] | None) -> Any:
+    if row is None:
+        return None
+    try:
+        return json.loads(row.get("args_json") or "{}")
+    except (TypeError, ValueError):
+        return None
+
+
+def _approval_matches_pending(
+    row: dict[str, Any] | None, call: dict[str, Any],
+) -> bool:
+    return (
+        row is not None
+        and row.get("tool_name") == call.get("name")
+        and _stored_approval_args(row) == call.get("args")
+    )
+
+
+_HITL_CONFIRMATION_STALE_DETAIL: dict[str, Any] = {
+    "success": False,
+    "error": {
+        "code": "HITL_CONFIRMATION_STALE",
+        "message": "确认已失效或已被使用，请重新发送本轮请求。",
+    },
+}
+
+
+def _stale_confirmation_error() -> HTTPException:
+    return HTTPException(status_code=409, detail=_HITL_CONFIRMATION_STALE_DETAIL)
+
+
+def _read_pending_approvals(run_store: Any, run_id: str) -> list[dict[str, Any]]:
+    try:
+        return run_store.list_pending_approvals(
+            run_id, status=run_events.APPROVAL_STATUS_PENDING,
+        )
+    except Exception:
+        return []
+
+
+def _pending_approval_row(
+    rows: list[dict[str, Any]], call_id: Any,
+) -> dict[str, Any] | None:
+    return next((row for row in rows if row.get("call_id") == call_id), None)
+
+
+def _require_approved_arguments(
+    run_store: Any, run_id: str, pending: list[dict],
+) -> None:
+    """Fail closed when checkpoint arguments differ from the stored approval."""
+    call = pending[0]
+    rows = _read_pending_approvals(run_store, run_id)
+    row = _pending_approval_row(rows, call.get("call_id"))
+    if not _approval_matches_pending(row, call):
+        raise _stale_confirmation_error()
 
 
 def _consume_resume_approvals(
@@ -3322,6 +3433,8 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
                         },
                     },
                 ) from exc
+            if req.run_id is not None and pending:
+                _require_approved_arguments(run_store, req.run_id, pending)
             _require_resume_snapshot_current(request_snapshot, req.payload.session_id)
             writer_binding.registry.assert_scope(
                 writer_lease, writer_binding.current_scope(),
@@ -3609,22 +3722,24 @@ async def _resume_in_context(ctx: ResumeContext, snapshot: AgentRequestSnapshot,
 
         install_scope = activate_install_binding(install_grant)
     with activate_tool_context(snapshot.tool_context), install_scope, sidecar_scope:
-        with _request_writer_context(ctx.writer_binding, ctx.writer_lease, ctx.model, ctx.config, snapshot):
-            async for event in handler(
-                ctx.agent, ctx.config, ctx.req.decision, ctx.call_counter,
-                ctx.req.payload.permission_mode, **options,
-            ):
-                _require_request_snapshot_epochs_current(snapshot, ctx.req.payload.session_id)
-                if ctx.writer_binding is not None and ctx.writer_lease is not None:
-                    ctx.writer_binding.registry.assert_scope(
-                        ctx.writer_lease, ctx.writer_binding.current_scope(),
-                    )
-                yield event
-                _require_request_snapshot_epochs_current(snapshot, ctx.req.payload.session_id)
-                if ctx.writer_binding is not None and ctx.writer_lease is not None:
-                    ctx.writer_binding.registry.assert_scope(
-                        ctx.writer_lease, ctx.writer_binding.current_scope(),
-                    )
+        with bind_compaction_archive(snapshot.context_event_scope):
+            with _owner_history_scope(snapshot.context_event_scope, ctx.authenticated_user):
+                with _request_writer_context(ctx.writer_binding, ctx.writer_lease, ctx.model, ctx.config, snapshot):
+                    async for event in handler(
+                        ctx.agent, ctx.config, ctx.req.decision, ctx.call_counter,
+                        ctx.req.payload.permission_mode, **options,
+                    ):
+                        _require_request_snapshot_epochs_current(snapshot, ctx.req.payload.session_id)
+                        if ctx.writer_binding is not None and ctx.writer_lease is not None:
+                            ctx.writer_binding.registry.assert_scope(
+                                ctx.writer_lease, ctx.writer_binding.current_scope(),
+                            )
+                        yield event
+                        _require_request_snapshot_epochs_current(snapshot, ctx.req.payload.session_id)
+                        if ctx.writer_binding is not None and ctx.writer_lease is not None:
+                            ctx.writer_binding.registry.assert_scope(
+                                ctx.writer_lease, ctx.writer_binding.current_scope(),
+                            )
 
 
 def _is_done_sse_event(sse: str) -> bool:

@@ -19,7 +19,10 @@ TRAVERSAL_SEQ: str = ".."
 # case-insensitively against the separator-normalized full path.
 DENY_PATTERNS: tuple[str, ...] = (
     ".git", ".vscode", ".idea", ".claude", ".env*",
-    "settings.json", "*.key", "*.pem", "*.p12", "*.pfx",
+    # A project's own settings.json is a normal workspace file, not an app
+    # secret (the backend keeps its keys in .env / keys_store). IDE-owned
+    # copies remain blocked by the .vscode/.idea component patterns.
+    "*.key", "*.pem", "*.p12", "*.pfx",
     "id_rsa*", "id_ed25519*", "*credential*", "*secret*",
 )
 

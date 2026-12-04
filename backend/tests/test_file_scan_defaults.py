@@ -156,16 +156,37 @@ async def test_glob_include_ignored_flag(tmp_path):
     assert result["count"] == len(IGNORED_DIRS)
 
 
-async def test_glob_handles_repeated_double_star_pattern(tmp_path):
+async def test_glob_handles_repeated_double_star_pattern(tmp_path, monkeypatch):
+    from pathlib import Path
+    from src.agent import path_guard
+
+    # This case tests the actual guard; the module-wide scan fixtures bypass it.
+    monkeypatch.setattr(glob_tool, "validate_path", path_guard.validate_path)
+    monkeypatch.setattr(glob_tool, "is_path_allowed_for_tree", path_guard.is_path_allowed_for_tree)
     project = _make_project(tmp_path)
+    monkeypatch.setattr(path_guard, "active_workspace_root", lambda: project)
+    monkeypatch.setattr(path_guard, "SANDBOX_TEMP_DIR", tmp_path / "separate-sandbox")
+    (project / "src" / "second.ino").write_text("// second\n", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "main.ino").write_text("// outside\n", encoding="utf-8")
 
     result = await glob_tool.GlobTool().execute(
         {"pattern": "**/**/**/**/**/**/*.ino", "path": str(project)},
         ToolContext(),
     )
 
-    assert result["count"] == 1
-    assert result["matches"][0]["path"].endswith("main.ino")
+    assert result["truncated"] is False
+    assert result["count"] == 2
+    assert {Path(item["path"]).resolve() for item in result["matches"]} == {
+        (project / "src" / "main.ino").resolve(),
+        (project / "src" / "second.ino").resolve(),
+    }
+    for root in (outside, project / ".." / "outside"):
+        denied = await glob_tool.GlobTool().execute(
+            {"pattern": "**/*.ino", "path": str(root)}, ToolContext(),
+        )
+        assert denied.get("error") and denied["matches"] == [] and denied["count"] == 0
 
 
 async def test_grep_skips_generated_dirs_by_default(tmp_path):

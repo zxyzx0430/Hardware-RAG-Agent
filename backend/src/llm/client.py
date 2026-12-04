@@ -17,7 +17,13 @@ from copy import deepcopy
 
 from openai import AsyncOpenAI, APIError, RateLimitError, AuthenticationError, NotFoundError
 from src.config.settings import settings
-from src.llm.model_registry import MODEL_CONTEXT_WINDOWS, MODEL_MAX_TOKENS
+from src.llm.model_registry import (
+    DEFAULT_MAX_TOKENS,
+    MODEL_CONTEXT_WINDOWS,
+    MODEL_MAX_TOKENS,
+    get_context_window,
+    get_max_tokens,
+)
 from src.llm.multimodal import estimate_multimodal_tokens
 
 
@@ -138,15 +144,20 @@ class LLMClient:
         return estimate_multimodal_tokens(content)
 
     def _request_limits(self, model=None) -> tuple[str, int, int]:
-        """Resolve exact local declarations, never a fuzzy/default capacity."""
+        """Resolve the request window and output cap for any model name.
+
+        A provider-prefixed or unregistered model is not an error: it falls back
+        to the shared 256K default window and output cap instead of refusing the
+        request. Only an unusable local output setting fails closed.
+        """
         selected = self.model if model is None else model
-        if type(selected) is not str:
-            raise LLMError("Context budget unavailable: model is not registered")
-        canonical = selected.rsplit("/", 1)[-1]
-        window = MODEL_CONTEXT_WINDOWS.get(canonical)
-        maximum = MODEL_MAX_TOKENS.get(canonical)
-        if (type(window) is not int or window <= 0 or type(maximum) is not int or maximum <= 0
-                or type(self.max_tokens) is not int or self.max_tokens <= 0):
+        if type(selected) is not str or not selected:
+            raise LLMError("Context budget unavailable: model is not configured")
+        if type(self.max_tokens) is not int or self.max_tokens <= 0:
+            raise LLMError("Context budget unavailable: invalid output capacity")
+        window = get_context_window(selected)
+        maximum = get_max_tokens(selected)
+        if type(window) is not int or window <= 0 or type(maximum) is not int or maximum <= 0:
             raise LLMError("Context budget unavailable: invalid model or output capacity")
         return selected, window, min(self.max_tokens, maximum)
 
@@ -406,7 +417,7 @@ class LLMClient:
         """
         request_model, _, output_cap = self._request_limits(model)
         omit_output_cap = "opencode" in (base_url or self.base_url or "").lower()
-        output_reserve = MODEL_MAX_TOKENS[request_model.rsplit("/", 1)[-1]] if omit_output_cap else output_cap
+        output_reserve = get_max_tokens(request_model) if omit_output_cap else output_cap
         messages, truncated_raw = self._build_messages(user_message, system_prompt, history,
                                                        model=request_model, output_reserve=output_reserve)
         # SSE / CLI 流式输出也支持运行时覆盖请求头，避免把用户 key 写死在服务端。

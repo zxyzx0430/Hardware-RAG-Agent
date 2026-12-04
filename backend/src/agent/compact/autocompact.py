@@ -28,10 +28,7 @@ from src.agent.exceptions import ContextLimitError
 from src.agent.prompts import MAX_TOKEN_RATIO
 from src.agent.request_budget import estimate_message_tokens, estimated_messages_tokens
 from src.llm.client import LLMClient
-from src.llm.model_registry import (
-    MODEL_CONTEXT_WINDOWS, MODEL_MAX_TOKENS, get_max_tokens,
-    get_registered_max_tokens,
-)
+from src.llm.model_registry import get_context_window, get_max_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -1221,13 +1218,18 @@ async def _call_summarizer(
         return ""
     model = getattr(llm_client, "model", None)
     output_tokens = getattr(llm_client, "max_tokens", None)
-    # Only exact local declarations qualify; registry fuzzy/default matches do not.
-    if (not isinstance(model, str) or model not in MODEL_CONTEXT_WINDOWS
-            or model not in MODEL_MAX_TOKENS
+    # Summaries reuse the current conversation model. A provider-prefixed or
+    # unregistered name must not zero out the summary: resolve it through the
+    # shared registry defaults instead of an exact-match whitelist.
+    if (not isinstance(model, str) or not model
             or type(output_tokens) is not int or output_tokens <= 0):
         return ""
-    output_reserve = min(output_tokens, MODEL_MAX_TOKENS[model])
-    input_limit = min(_SUMMARY_INPUT_BYTE_LIMIT, MODEL_CONTEXT_WINDOWS[model] - output_reserve)
+    window = get_context_window(model)
+    maximum = get_max_tokens(model)
+    if type(window) is not int or window <= 0 or type(maximum) is not int or maximum <= 0:
+        return ""
+    output_reserve = min(output_tokens, maximum)
+    input_limit = min(_SUMMARY_INPUT_BYTE_LIMIT, window - output_reserve)
     history_limit = (input_limit - _SUMMARY_FRAMING_RESERVE
                      - len((_SUMMARIZER_SYSTEM + _SUMMARIZER_PROMPT).encode("utf-8")))
     if history_limit <= 0:
@@ -2159,14 +2161,10 @@ def _resolve_summary_budget(llm_client: Any) -> Any:
         or configured_max_tokens <= 0
     ):
         raise ContextLimitError(cumulative=1, limit=0)
-    registered_max_tokens = get_registered_max_tokens(summary_model)
+    # An unregistered or provider-prefixed model still summarizes with the
+    # shared default output cap; only an unusable configured value fails closed.
     effective_model_max_tokens = get_max_tokens(summary_model)
-    if (
-        type(registered_max_tokens) is not int
-        or registered_max_tokens <= 0
-        or type(effective_model_max_tokens) is not int
-        or effective_model_max_tokens != registered_max_tokens
-    ):
+    if type(effective_model_max_tokens) is not int or effective_model_max_tokens <= 0:
         raise ContextLimitError(cumulative=1, limit=0)
 
     requested_max_tokens = min(configured_max_tokens, effective_model_max_tokens)

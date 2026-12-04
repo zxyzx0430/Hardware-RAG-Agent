@@ -1736,6 +1736,27 @@ def _final_status(
 # Replay
 # ---------------------------------------------------------------------------
 
+def _is_replay_terminal(event: Mapping[str, Any]) -> bool:
+    """Whether a persisted event ends the replay for this subscriber.
+
+    A run can persist more than one ``done``: the first one carries
+    ``awaiting_confirmation`` when the agent pauses for HITL approval, and a
+    later one closes the same run after the approval resumes it. A pause
+    ``done`` is therefore *not* terminal for a replay subscriber -- returning
+    there would truncate a resume stream exactly at the pause, so a reattaching
+    client (or the resume SSE itself) never observes the executed result.
+
+    The pause marker lives inside ``event["payload"]`` (the persisted record
+    keeps ``type`` at the row level and the full payload nested).
+    """
+    if event.get("type") != DONE_EVENT:
+        return False
+    payload = event.get("payload")
+    if not isinstance(payload, Mapping):
+        return True
+    return not payload.get("awaiting_confirmation")
+
+
 async def iterate_run_events(
     run_id: str,
     after_seq: int = 0,
@@ -1758,7 +1779,7 @@ async def iterate_run_events(
             yield build_run_event_frame(
                 run_id, seq, _payload_with_type(event["payload"], last_type),
             )
-            if last_type == "done":
+            if _is_replay_terminal(event):
                 return
 
         run = store.get_run(run_id)
@@ -1795,7 +1816,7 @@ async def iterate_run_events(
                     yield build_run_event_frame(
                         run_id, seq, _payload_with_type(event["payload"], last_type),
                     )
-                    if last_type == "done":
+                    if _is_replay_terminal(event):
                         return
                 run = store.get_run(run_id)
                 status = run.get("status") if run is not None else None
@@ -1821,7 +1842,7 @@ async def iterate_run_events(
             yield build_run_event_frame(
                 run_id, seq, _payload_with_type(item["payload"], last_type),
             )
-            if last_type == "done":
+            if _is_replay_terminal(item):
                 return
     finally:
         unsubscribe()

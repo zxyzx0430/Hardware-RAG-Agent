@@ -68,8 +68,14 @@ async def test_cancelling_stream_awaits_agent_producer_and_unregisters_queue(mon
     ) as (agent, config, queue_id):
         stream = sse_adapter.stream_agent_to_sse(agent, {}, config, Counter(), model="test-model")
 
-        first = await asyncio.wait_for(stream.__anext__(), timeout=0.2)
-        assert '"type": "heartbeat"' in first
+        # Telemetry may precede heartbeat; keep generator iteration and close
+        # in the same task so ContextVar tokens are reset in their own context.
+        async with asyncio.timeout(0.2):
+            while True:
+                frame = await stream.__anext__()
+                if '"type": "heartbeat"' in frame:
+                    break
+                assert '"type": "model_timing"' in frame
         assert get_queue(queue_id) is not None
 
         await stream.aclose()
@@ -99,8 +105,14 @@ async def test_user_stop_finishes_run_without_quarantine(monkeypatch):
         stream = sse_adapter.stream_agent_to_sse(
             agent, {}, config, Counter(), model="test-model",
         )
-        first = await asyncio.wait_for(stream.__anext__(), timeout=0.2)
-        assert '"type": "heartbeat"' in first
+        # Telemetry may precede heartbeat; keep generator iteration and close
+        # in the same task so ContextVar tokens are reset in their own context.
+        async with asyncio.timeout(0.2):
+            while True:
+                frame = await stream.__anext__()
+                if '"type": "heartbeat"' in frame:
+                    break
+                assert '"type": "model_timing"' in frame
 
         await stream.aclose()
 

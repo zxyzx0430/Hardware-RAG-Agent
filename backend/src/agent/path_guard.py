@@ -50,7 +50,13 @@ DENY_PATTERNS: tuple[str, ...] = (
     # 版本控制 / IDE
     ".git", ".vscode", ".idea", ".claude",
     # 配置文件与密钥存储（硬拒绝，任何权限模式）
-    "settings.json", ".env", ".env*",
+    # NOTE: a bare "settings.json" is a legitimate project artifact (editors,
+    # firmware baud config, tool options) and is NOT an app secret here -- the
+    # backend's own credentials live in .env / keys_store / .enc_key below, and
+    # IDE-owned copies are still blocked via the ".vscode" / ".idea" / ".claude"
+    # directory patterns above. Denying the name outright hid real project files
+    # from read/write/glob/grep, so it is intentionally not listed.
+    ".env", ".env*",
     ".enc_key", ".enc_key*", "keys_store*", ".setup_code",
     # 证书/密钥（有扩展名）
     "*.key", "*.pem", "*.pfx", "*.p12", "*.keystore", "*.jks", "*.kdbx",

@@ -128,10 +128,39 @@ async def test_aggregate_input_ceiling_refuses_without_partial_replacement(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("model_name", [
+    "unregistered-synthetic-model",
+    "gpt-4o-mini-synthetic-alias",
+    "proxy/gpt-4o-mini",
+    "ccgo/deepseek/deepseek-v4.1-flash",
+])
+async def test_unregistered_or_prefixed_model_still_summarizes_with_default_cap(
+    model_name, context_archive_scope, monkeypatch,
+):
+    """A provider prefix or a missing registry row must not zero the summary.
+
+    The summarizer reuses the current conversation model; it resolves its window
+    and output cap through the shared 256K defaults instead of refusing to send.
+    """
+    model = SummaryModel()
+    model.model, model.max_tokens = model_name, 1024
+    messages = history("synthetic history " * 100)
+    owner, scope, message_ids = seed_v3_message_sources(
+        context_archive_scope, monkeypatch, messages,
+    )
+
+    with bind_v3_compaction_owner(owner, scope):
+        compacted = await autocompact_messages(
+            messages, model, 32, source_message_ids=message_ids,
+        )
+
+    assert len(model.requests) == 1
+    assert compacted is not messages
+    assert compacted[0].content.startswith("[历史摘要]: ")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("model_name,output", [
-    ("unregistered-synthetic-model", 1024),
-    ("gpt-4o-mini-synthetic-alias", 1024),
-    ("proxy/gpt-4o-mini", 1024),
     (None, 1024),
     ("gpt-4o-mini", None),
     ("gpt-4o-mini", True),
@@ -139,9 +168,10 @@ async def test_aggregate_input_ceiling_refuses_without_partial_replacement(
     ("gpt-4o-mini", -1),
     ("gpt-4o-mini", 1024.0),
 ])
-async def test_unknown_or_invalid_summary_capability_never_sends(
+async def test_unusable_summary_capability_never_sends(
     model_name, output, context_archive_scope, monkeypatch,
 ):
+    """Only an unusable local model/output setting still fails closed."""
     model = SummaryModel()
     model.model, model.max_tokens = model_name, output
     messages = history("synthetic history " * 100)
