@@ -183,6 +183,15 @@ class _InitialContextCommitError(RuntimeError):
     """Stop without raw replay following a failed or uncertain publication."""
 
 
+class _FixedProviderBudgetError(AgentRequestBudgetError):
+    """The provider's fixed instructions/tools leave no room for history."""
+
+    def __init__(self, fixed_tokens: int, limit: int):
+        self.fixed_tokens = fixed_tokens
+        self.limit = limit
+        super().__init__("Fixed provider envelope does not fit")
+
+
 class _WriterLifecycleUnavailableError(RuntimeError):
     """Raised when a request cannot establish guarded checkpoint ownership."""
 
@@ -1409,9 +1418,11 @@ async def _check_and_compact_history(
     threshold = context_budget.token_limit
     # Use the real factory's unchanged system/tool schemas to start history
     # compaction before the final SDK guard sees a body-plus-envelope overflow.
-    # If even the fixed envelope cannot fit, trimming history can't cure it;
-    # preserve ordinary archive processing and the final fail-closed check.
-    if type(fixed_wire_tokens) is int and 0 < fixed_wire_tokens < threshold:
+    # If even the fixed envelope cannot fit, trimming history cannot cure
+    # it. Do not spend model calls or seal a candidate no provider can run.
+    if type(fixed_wire_tokens) is int and fixed_wire_tokens > 0:
+        if fixed_wire_tokens >= threshold:
+            raise _FixedProviderBudgetError(fixed_wire_tokens, threshold)
         threshold -= fixed_wire_tokens
     context_window = context_budget.effective_window
     if not should_autocompact(lc_messages, threshold):
@@ -4210,6 +4221,17 @@ def _request_budget_payload(
     effective_window: int | None = None,
 ) -> dict:
     """Map a pre-send budget refusal to the non-retryable CONTEXT_LIMIT code."""
+    if isinstance(exc, _FixedProviderBudgetError):
+        return {
+            "code": ChatErrorCode.CONTEXT_LIMIT,
+            "retryable": False,
+            "message": "当前模型与工具配置的固定开销已占满本轮上下文，压缩历史也无法继续。",
+            "detail": (
+                f"系统指令和已保持启用的工具约需 {exc.fixed_tokens} tokens，"
+                f"当前输入预算为 {exc.limit} tokens。"
+                "可切换到支持更大上下文的配置；本轮未调用总结模型，也未关闭任何工具。"
+            ),
+        }
     model_label = f"模型 {model} 的" if model else "当前模型的"
     window_detail = (
         f"，模型窗口 {effective_window} tokens" if effective_window else ""

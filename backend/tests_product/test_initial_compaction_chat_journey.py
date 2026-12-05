@@ -43,7 +43,8 @@ class _PausingModel(FakeMessagesListChatModel):
 @pytest.mark.parametrize("skills_mode,restart_pause,wire_pressure", [
     ("off", False, False), ("off", True, False),
     ("auto", False, False), ("auto", True, False),
-    ("auto", False, True),
+    ("auto", False, 65536),
+    ("auto", False, 32768),
 ])
 async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
     context_archive_scope, monkeypatch, tmp_path, restart_pause, skills_mode, wire_pressure,
@@ -83,8 +84,8 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
     monkeypatch.setattr(agent_factory, "_SQLITE_CHECKPOINT_PATH", db_path)
     monkeypatch.setattr(chat_routes, "make_client", lambda **_: _SummaryClient())
     if wire_pressure:
-        budget = context_guard.resolve_context_budget(model_name, 65536)
-        monkeypatch.setattr(chat_routes, "_session_context_window", lambda *_: 65536)
+        budget = context_guard.resolve_context_budget(model_name, wire_pressure)
+        monkeypatch.setattr(chat_routes, "_session_context_window", lambda *_: wire_pressure)
     else:
         budget = context_guard.resolve_context_budget(model_name, 32768, 1024)
         monkeypatch.setattr(context_guard, "resolve_context_budget", lambda *_: replace(budget, token_limit=2200))
@@ -95,6 +96,10 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
         monkeypatch.setattr(agent_factory, "_writer_lifecycle_saver", None)
         monkeypatch.setattr(agent_factory, "_writer_lifecycle_registry", None)
         controlled_calls = []
+        if wire_pressure == 32768:
+            async def no_summary(*_, **__):
+                pytest.fail("No summary should be requested when the unchanged fixed envelope is too large")
+            monkeypatch.setattr(chat_routes, "_run_autocompact", no_summary)
         @tool("write_file")
         def fixture_tool(path: str, content: str) -> str:
             """Capture a synthetic local write after its approved dispatch."""
@@ -127,14 +132,17 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
             system = append_skills_context(build_system_prompt(), "auto", catalog=[], manual_skills=[])
             fixed_cost = agent_factory.estimate_agent_fixed_wire_tokens(system, full_tools)
             setattr(graph, agent_factory._AGENT_FIXED_WIRE_ATTR, fixed_cost)
-            assert 0 < budget.token_limit - fixed_cost < estimated_messages_tokens(earlier) < budget.token_limit
+            if wire_pressure == 65536:
+                assert 0 < budget.token_limit - fixed_cost < estimated_messages_tokens(earlier) < budget.token_limit
+            else:
+                assert fixed_cost >= budget.token_limit
             wire = {
                 "model": model_name, "tools": tool_wire,
                 "messages": [{"role": "system", "content": system},
                              *chat_routes._langchain_messages_to_dicts(earlier)],
             }
             with pytest.raises(ContextLimitError):
-                _guard_provider_payload(wire, 65536)
+                _guard_provider_payload(wire, wire_pressure)
         assert _mint_initial_publication(graph, create_agent, token_counter_middleware)
 
         async def build_agent(*_, **kw):
@@ -151,8 +159,17 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
             response = await client.post("/api/chat", json=payload.model_dump(mode="json", exclude_none=True))
             assert response.status_code == 200, response.text
             events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
-            assert any(event["type"] == "context_compressing" for event in events)
             run_id = response.headers["x-run-id"]
+            if wire_pressure == 32768:
+                assert not any(event["type"] == "context_compressing" for event in events)
+                error, = [event for event in events if event["type"] == "error"]
+                assert error["code"] == "CONTEXT_LIMIT"
+                assert str(fixed_cost) in error["detail"]
+                assert str(budget.token_limit) in error["detail"]
+                assert run_store.get_run(run_id)["status"] == "failed"
+                assert store.latest_snapshot(scope.session_id) is None
+                return
+            assert any(event["type"] == "context_compressing" for event in events)
             if restart_pause:
                 assert controlled_calls == []
                 assert run_store.get_run(run_id)["status"] == "awaiting_confirmation", events
