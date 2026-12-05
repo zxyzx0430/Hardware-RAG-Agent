@@ -148,3 +148,72 @@ async def test_v2_nonappend_message_change_invalidates_old_positions(owned_histo
     with bind_tool_event_archive(_scope(sid)), rolling_history_owner_tool_scope(_USER):
         assert not (await _read(sid, {"action": "open", "handle": token}))["available"]
         assert not (await _read(sid, {"action": "page", "handle": token}))["available"]
+
+
+async def test_owner_archive_tools_read_original_call_after_file_removed(
+    owned_history, tmp_path, monkeypatch,
+):
+    """Use the actual tool writer and read tools, with a new host request."""
+    from types import SimpleNamespace
+
+    from app.api.tool_observations import make_tool_observation_scope
+    from app.db.run_store import RunStore, RuntimeRunStore
+    from src.agent import run_events, writer_bridge
+    from src.agent.core.toolkit.tool_router import ToolRouter
+    from src.agent.request_context import activate_tool_context
+    from src.agent.tools.groups.file_ops import ReadFileTool
+    from src.agent.tools.groups.retrieval.read_tool_event import ReadToolEventTool
+    from src.agent.tools.groups.retrieval.read_tool_observation import ReadToolObservationTool
+
+    client, factory = owned_history
+    sid, other = "exact-reader", "exact-reader-other"
+    _session(client, sid)
+    _session(client, other)
+    first = _scope(sid)
+    run_store = RunStore(factory)
+    run_id = run_events.new_run_id()
+    run_store.create_run(sid, run_id=run_id)
+    monkeypatch.setattr(run_events, "get_run_store", lambda: RuntimeRunStore(run_store))
+    monkeypatch.setattr(writer_bridge, "current_scope", lambda: SimpleNamespace(epoch=first.session_epoch))
+    source = tmp_path / "hardware-note.txt"
+    source.write_text("Pico sensor on D2", encoding="utf-8")
+    original = {"path": source.name, "limit": 1}
+    ctx = ToolContext(
+        session_id=sid, run_id=run_id, workspace_root=str(tmp_path),
+        tool_observation_scope=make_tool_observation_scope(
+            first.principal_hash, first.session_id, first.request_id, first.session_epoch,
+        ),
+    )
+    spec = ReadFileTool()
+    router = ToolRouter(SimpleNamespace(record=lambda _record: None))
+    with bind_tool_event_archive(first), activate_tool_context(ctx), writer_bridge.bind_request_identity(
+        sid, first.request_id, first.session_epoch,
+    ):
+        result = await router.dispatch("original-read", spec.name, original, ctx, tool_spec=spec)
+    assert result["success"]
+    source.unlink()
+
+    observations = ReadToolObservationTool()
+    events = ReadToolEventTool()
+    later = _scope(sid)
+    with bind_tool_event_archive(later):
+        fresh_ctx = ToolContext(session_id=sid)
+        listed = await observations.execute({}, fresh_ctx)
+        row, = listed["archived_invocations"]
+        assert row["call_id"] == "original-read"
+        assert "args" not in row and "envelope" not in row
+        reference = row["reference"]
+        match = await observations.execute({"reference": reference}, fresh_ctx)
+        assert match["available"] and not match["permission_granted"]
+        assert match["observation"]["args"] == original
+        assert match["observation"]["envelope"]["output"] == "Pico sensor on D2"
+        metadata = await events.execute({"reference": reference}, fresh_ctx)
+        assert metadata["event"]["call_id"] == "original-read"
+        assert "args" not in metadata["event"] and "envelope" not in metadata["event"]
+        assert not (await observations.execute(
+            {"reference": reference, "byte_budget": 10}, fresh_ctx,
+        ))["available"]
+    with bind_tool_event_archive(_scope(other)):
+        assert not (await observations.execute({"reference": reference}, ToolContext(session_id=other)))["available"]
+    assert not (await events.execute({"reference": reference}, ToolContext(session_id=sid)))["available"]
+    assert not source.exists()
