@@ -1168,6 +1168,31 @@ async def _prepare_chat_skill_install(
     return preparation.tool, preparation.response
 
 
+def _supports_plain_history_publication(snapshot: AgentRequestSnapshot) -> bool:
+    """Prove that a pre-send plain-history save has no pinned Skill input.
+
+    Auto is a discovery mode, not proof of loaded Skills. An empty, pinned
+    native auto runtime is equivalent to off for this *host archive protocol*
+    only. Leave the request mode, catalog prompt, and tool permission logic
+    unchanged; an install or any selected/loaded package is ineligible.
+    """
+    from src.agent.skill_runtime import SkillsRuntime
+
+    runtime = snapshot.skills_runtime
+    return (
+        snapshot.skills_mode in ("off", "auto")
+        and snapshot.skill_install_tool is None
+        and not snapshot.skill_ids
+        and not snapshot.skills_context
+        and not snapshot.skill_snapshots
+        and type(runtime) is SkillsRuntime
+        and runtime.mode == snapshot.skills_mode
+        and not runtime.snapshots
+        and not runtime.evidence()
+        and runtime.consumed_bytes == 0
+    )
+
+
 def _bind_request_graph(snapshot: AgentRequestSnapshot, session_id: str) -> AgentRequestSnapshot:
     """Mint a host graph identity before construction, without archive authority."""
     from app.api.context_events import ContextEventScope
@@ -1610,7 +1635,8 @@ async def _run_agent_stream(
             bind_compaction_archive(snapshot.context_event_scope),
             _owner_history_scope(snapshot.context_event_scope, authenticated_user),
         ):
-            if verified_history and snapshot.skills_mode == "off" and snapshot.context_event_scope is not None:
+            if (verified_history and _supports_plain_history_publication(snapshot)
+                    and snapshot.context_event_scope is not None):
                 admission_snapshot = replace(snapshot, request_id=snapshot.context_event_scope.request_id)
                 admitted, admitted_ids = await _admit_published_history(
                     admission_snapshot, effective_payload, agent_messages,
@@ -1695,8 +1721,10 @@ async def _publish_verified_initial_history(agent, config, snapshot, session_id,
 
     assert_current(agent, config)
     scope = snapshot.context_event_scope
+    if not _supports_plain_history_publication(snapshot):
+        raise _InitialContextCommitError("Request Skill state cannot authorize a plain history publication")
     result = await publish_initial_request_context(
-        agent, config, scope, original, candidate, skills_mode=snapshot.skills_mode,
+        agent, config, scope, original, candidate, skills_mode="off",
     )
     _require_request_snapshot_epochs_current(snapshot, session_id)
     assert_current(agent, config)
@@ -2750,7 +2778,7 @@ async def chat_sse(payload: ChatRequest, request: Request, user: dict = Depends(
 
     if (run_store is not None and context_event_scope is not None
             and _read_checkpointer_type() == "sqlite"
-            and payload.history_mode == "server" and request_snapshot.skills_mode == "off"
+            and payload.history_mode == "server" and _supports_plain_history_publication(request_snapshot)
             and _AGENT_PATH_AVAILABLE and _should_use_agent(payload, model)
             and skill_install_tool is None and skill_install_response is None):
         from app.api.crud import prune_completed_request_graphs

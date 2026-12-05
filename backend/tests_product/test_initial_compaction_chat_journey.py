@@ -16,7 +16,7 @@ from app.api import chat_routes
 from app.api.dependencies import current_user
 from app.db.memory_store import MemoryStore
 from app.db.run_store import RunStore, RuntimeRunStore
-from src.agent import agent_factory, context_guard, memory_projection
+from src.agent import agent_factory, context_guard, memory_projection, skill_runtime
 from src.agent.compact.checkpoint_publish import _mint_initial_publication
 from src.agent.middleware.token_counter_middleware import token_counter_middleware
 from src.agent.agent_factory import build_agent_config
@@ -40,9 +40,10 @@ class _PausingModel(FakeMessagesListChatModel):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("skills_mode", ["off", "auto"])
 @pytest.mark.parametrize("restart_pause", [False, True])
 async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
-    context_archive_scope, monkeypatch, tmp_path, restart_pause,
+    context_archive_scope, monkeypatch, tmp_path, restart_pause, skills_mode,
 ):
     earlier = [HumanMessage(content=f"Long turn {i}: " + ("board " * 800 if i < 4 else "short"))
                for i in range(15)]
@@ -50,8 +51,16 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
     model_name = "deepseek-chat"
     payload = chat_routes.ChatRequest(
         messages=[{"role": "user", "content": "Continue from prior steps."}],
-        history_mode="server", session_id=scope.session_id, use_agent=True,
+        history_mode="server", session_id=scope.session_id, use_agent=True, skills_mode=skills_mode,
     )
+    class EmptySkillCatalog:
+        def snapshot_skills(self, _ids):
+            return ()
+
+    build_skills_runtime = skill_runtime.build_skills_runtime
+    monkeypatch.setattr(skill_runtime, "build_skills_runtime", lambda mode, ids: build_skills_runtime(
+        mode, ids, repository=EmptySkillCatalog(),
+    ))
     run_store = RuntimeRunStore(RunStore(context_archive_scope.factory))
     monkeypatch.setattr(chat_routes, "_resolve_run_store", lambda: run_store)
     monkeypatch.setattr(chat_routes, "_resolve_bound_workspace", lambda *_: str(tmp_path))
@@ -97,6 +106,7 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
         assert _mint_initial_publication(graph, create_agent, token_counter_middleware)
 
         async def build_agent(*_, **kw):
+            assert kw["request_snapshot"].skills_runtime.mode == skills_mode
             if restart_pause:
                 kw["request_snapshot"].tool_context.request_tools["write_file"] = WriteFileTool()
             return graph
@@ -139,3 +149,22 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
     projected = store.latest_snapshot(scope.session_id, memory_epoch="", delete_epoch=scope.session_epoch)
     assert projected is not None
     assert projected["principal_hash"] == scope.principal_hash
+
+
+def test_auto_with_pinned_skill_cannot_use_plain_history_publication():
+    from src.skills.repository import SkillSnapshot
+
+    item = SkillSnapshot(
+        id="synthetic-skill", name="Synthetic fixture", description="Pinned test package.",
+        content_hash="a" * 64, format="skill-md", compatibility_status="compatible",
+        source=(), issues=(),
+    )
+    runtime = skill_runtime.SkillsRuntime("auto", (item,))
+    base = chat_routes.AgentRequestSnapshot(skills_mode="auto", skills_runtime=runtime)
+    # Refuse even if the caller's dataclass missed copying the catalog.
+    assert not chat_routes._supports_plain_history_publication(base)
+    assert not chat_routes._supports_plain_history_publication(replace(base, skill_snapshots=(item,)))
+    empty = replace(base, skills_runtime=skill_runtime.SkillsRuntime("auto", ()))
+    assert chat_routes._supports_plain_history_publication(empty)
+    assert not chat_routes._supports_plain_history_publication(replace(empty, skill_install_tool=object()))
+    assert not chat_routes._supports_plain_history_publication(replace(empty, skills_context=({"synthetic": True},)))
