@@ -1177,15 +1177,32 @@ async def _prepare_chat_skill_install(
     return preparation.tool, preparation.response
 
 
-def _supports_plain_history_publication(snapshot: AgentRequestSnapshot) -> bool:
-    """Prove that a pre-send plain-history save has no pinned Skill input.
+def _host_skill_catalog_fingerprint(runtime: Any) -> str | None:
+    """Digest immutable discovery metadata, not Skill instruction bodies."""
+    from src.agent.skill_runtime import SkillsRuntime
+    from src.skills.repository import SkillSnapshot
 
-    Auto is a discovery mode, not proof of loaded Skills. An empty, pinned
-    native auto runtime is equivalent to off for this *host archive protocol*
-    only. Leave the request mode, catalog prompt, and tool permission logic
-    unchanged; an install or any selected/loaded package is ineligible.
+    if type(runtime) is not SkillsRuntime or any(
+        type(item) is not SkillSnapshot for item in runtime.snapshots
+    ):
+        return None
+    encoded = json.dumps(
+        {"mode": runtime.mode, "catalog": [item.as_dict() for item in runtime.snapshots]},
+        sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(b"pinproof-host-skill-catalog-v1\0" + encoded).hexdigest()
+
+
+def _supports_plain_history_publication(snapshot: AgentRequestSnapshot) -> bool:
+    """Prove the pre-send plain archive contains no selected/loaded Skill input.
+
+    Auto exposes pinned discovery metadata to the system prompt separately.
+    A catalog is not instructions: only verified plain history is archived,
+    while the full native catalog, system prompt and tool permissions remain
+    unchanged for model execution.
     """
     from src.agent.skill_runtime import SkillsRuntime
+    from src.skills.repository import SkillSnapshot
 
     runtime = snapshot.skills_runtime
     return (
@@ -1193,10 +1210,11 @@ def _supports_plain_history_publication(snapshot: AgentRequestSnapshot) -> bool:
         and snapshot.skill_install_tool is None
         and not snapshot.skill_ids
         and not snapshot.skills_context
-        and not snapshot.skill_snapshots
         and type(runtime) is SkillsRuntime
         and runtime.mode == snapshot.skills_mode
-        and not runtime.snapshots
+        and (runtime.mode == "auto" or not runtime.snapshots)
+        and all(type(item) is SkillSnapshot for item in runtime.snapshots)
+        and snapshot.skill_snapshots == runtime.snapshots
         and not runtime.evidence()
         and runtime.consumed_bytes == 0
     )
@@ -2328,11 +2346,17 @@ def _persisted_registry_provider(snapshot: AgentRequestSnapshot):
                 get_context_source_registry,
             )
 
-            return {
+            result = {
                 "rag_source_registry_snapshot": get_context_source_registry(
                     context,
                 ).to_snapshot(),
             }
+            if snapshot.graph_config is not None:
+                fingerprint = _host_skill_catalog_fingerprint(snapshot.skills_runtime)
+                if fingerprint is None:
+                    raise ValueError("Private graph lacks native Skill runtime")
+                result["_host_skill_catalog_sha256"] = fingerprint
+            return result
         except Exception:
             logger.warning("request-local source registry snapshot failed", exc_info=True)
             return None
@@ -2452,6 +2476,17 @@ def _restore_request_snapshot_from_run(
             "resume skills runtime could not be rebuilt run=%s", run_id, exc_info=True,
         )
         return None
+    if graph_route is not None:
+        expected_catalog = stored_payload.get("_host_skill_catalog_sha256")
+        actual_catalog = _host_skill_catalog_fingerprint(snapshot.skills_runtime)
+        # Old private graphs could only have an empty catalog. Do not
+        # reconstruct a newly populated catalog from a legacy snapshot.
+        if actual_catalog is None or (
+            actual_catalog != expected_catalog
+            and (expected_catalog is not None or snapshot.skill_snapshots)
+        ):
+            logger.warning("Paused private graph Skill catalog changed or could not be verified")
+            return None
     snapshot = _ensure_request_tool_context(snapshot, payload, payload.session_id)
     if snapshot.tool_context is None:
         return None

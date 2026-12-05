@@ -1,6 +1,8 @@
 """Use the real chat route stream, holding only model I/O in fixtures."""
 from dataclasses import replace
+from pathlib import Path
 import json
+import shutil
 
 import pytest
 import httpx
@@ -21,6 +23,7 @@ from src.agent.compact.checkpoint_publish import _mint_initial_publication
 from src.agent.middleware.token_counter_middleware import token_counter_middleware
 from src.agent.agent_factory import build_agent_config
 from src.agent.tools.groups.file_ops.write_file import WriteFileTool
+from src.skills.repository import SkillRepository
 from tests.compaction_v3_source_support import seed_v3_message_sources
 from tests.conftest import context_archive_scope
 from tests.test_memory_v2_projection import _SummaryClient
@@ -60,13 +63,16 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
         messages=[{"role": "user", "content": "Continue from prior steps."}],
         history_mode="server", session_id=scope.session_id, use_agent=True, skills_mode=skills_mode,
     )
-    class EmptySkillCatalog:
-        def snapshot_skills(self, _ids):
-            return ()
-
+    bundled = Path(__file__).resolve().parents[2] / ".agents" / "skills" / "hardware-profile"
+    fixture_catalog = tmp_path / "skills"
+    shutil.copytree(bundled, fixture_catalog / "hardware-profile")
+    skill_doc = fixture_catalog / "hardware-profile" / "SKILL.md"
+    original_skill_doc = skill_doc.read_text(encoding="utf-8")
+    repository = SkillRepository(fixture_catalog)
+    assert [item.id for item in repository.snapshot_skills()] == ["hardware-profile"]
     build_skills_runtime = skill_runtime.build_skills_runtime
     monkeypatch.setattr(skill_runtime, "build_skills_runtime", lambda mode, ids: build_skills_runtime(
-        mode, ids, repository=EmptySkillCatalog(),
+        mode, ids, repository=repository,
     ))
     run_store = RuntimeRunStore(RunStore(context_archive_scope.factory))
     monkeypatch.setattr(chat_routes, "_resolve_run_store", lambda: run_store)
@@ -125,11 +131,12 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
             from src.agent.request_budget import estimated_messages_tokens
             from src.agent.exceptions import ContextLimitError
 
-            full_tools = agent_factory.build_tools(
-                payload, skills_runtime=skill_runtime.SkillsRuntime("auto", ()),
-            )
+            auto_runtime = skill_runtime.build_skills_runtime("auto", None)
+            full_tools = agent_factory.build_tools(payload, skills_runtime=auto_runtime)
             tool_wire = [convert_to_openai_tool(tool) for tool in full_tools]
-            system = append_skills_context(build_system_prompt(), "auto", catalog=[], manual_skills=[])
+            system = append_skills_context(
+                build_system_prompt(), "auto", catalog=auto_runtime.catalog(), manual_skills=[],
+            )
             fixed_cost = agent_factory.estimate_agent_fixed_wire_tokens(system, full_tools)
             setattr(graph, agent_factory._AGENT_FIXED_WIRE_ATTR, fixed_cost)
             if wire_pressure == 65536:
@@ -146,7 +153,9 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
         assert _mint_initial_publication(graph, create_agent, token_counter_middleware)
 
         async def build_agent(*_, **kw):
-            assert kw["request_snapshot"].skills_runtime.mode == skills_mode
+            runtime = kw["request_snapshot"].skills_runtime
+            assert runtime.mode == skills_mode
+            assert len(runtime.snapshots) == int(skills_mode == "auto")
             if restart_pause:
                 kw["request_snapshot"].tool_context.request_tools["write_file"] = WriteFileTool()
             return graph
@@ -176,11 +185,18 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
                 stored = run_store.get_latest_request_snapshot(run_id)
                 assert stored is not None
                 assert "_host_graph_request_id" in stored["payload_json"]
+                assert "_host_skill_catalog_sha256" in stored["payload_json"]
                 chat_routes._clear_pending_request_snapshot(scope.session_id)
                 run_store.mark_interrupted_runs()
-                resumed = await client.post("/api/agent-sandbox/resume", json={
-                    "run_id": run_id, "call_id": "safe-test-call", "decision": "allow",
-                })
+                approval = {"run_id": run_id, "call_id": "safe-test-call", "decision": "allow"}
+                if skills_mode == "auto":
+                    skill_doc.write_text(original_skill_doc + "\nBenign fixture revision.\n", encoding="utf-8")
+                    refused = await client.post("/api/agent-sandbox/resume", json=approval)
+                    assert refused.status_code == 409, refused.text
+                    assert controlled_calls == []
+                    assert run_store.list_pending_approvals(run_id, status="pending")
+                    skill_doc.write_text(original_skill_doc, encoding="utf-8")
+                resumed = await client.post("/api/agent-sandbox/resume", json=approval)
                 assert resumed.status_code == 200, resumed.text
                 events = [json.loads(line[6:]) for line in resumed.text.splitlines() if line.startswith("data: ")]
                 assert controlled_calls == [("approval.txt", "fixture")]
@@ -206,7 +222,7 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
     assert projected["principal_hash"] == scope.principal_hash
 
 
-def test_auto_with_pinned_skill_cannot_use_plain_history_publication():
+def test_auto_plain_history_requires_exact_unspent_native_catalog():
     from src.skills.repository import SkillSnapshot
 
     item = SkillSnapshot(
@@ -218,7 +234,15 @@ def test_auto_with_pinned_skill_cannot_use_plain_history_publication():
     base = chat_routes.AgentRequestSnapshot(skills_mode="auto", skills_runtime=runtime)
     # Refuse even if the caller's dataclass missed copying the catalog.
     assert not chat_routes._supports_plain_history_publication(base)
-    assert not chat_routes._supports_plain_history_publication(replace(base, skill_snapshots=(item,)))
+    pinned = replace(base, skill_snapshots=(item,))
+    assert chat_routes._supports_plain_history_publication(pinned)
+    assert not chat_routes._supports_plain_history_publication(
+        replace(pinned, skill_snapshots=(replace(item, description="Changed fixture metadata"),)),
+    )
+    assert not chat_routes._supports_plain_history_publication(replace(pinned, skill_ids=(item.id,)))
+    assert not chat_routes._supports_plain_history_publication(replace(pinned, skills_mode="manual"))
+    runtime._consumed_bytes = 1
+    assert not chat_routes._supports_plain_history_publication(pinned)
     empty = replace(base, skills_runtime=skill_runtime.SkillsRuntime("auto", ()))
     assert chat_routes._supports_plain_history_publication(empty)
     assert not chat_routes._supports_plain_history_publication(replace(empty, skill_install_tool=object()))
