@@ -49,6 +49,17 @@ class OperationMode(Enum):
     WRITE = "write"
 
 
+# One static host statement is allowed to invoke the SQLite FTS5 internal
+# data-version read as part of the authenticated message/source transaction.
+CHAT_APPEND_INSERT_MESSAGE_SQL = (
+    "INSERT INTO messages "
+    "(id, session_id, role, content, sources, tool_calls, activity, seq, status, created_at) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, "
+    "(SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE session_id = ?), "
+    "'complete', ?)"
+)
+
+
 class RollingHistoryOwnerScopeError(PermissionError):
     """Sanitized failure for missing or stale host ownership state."""
 
@@ -478,6 +489,7 @@ def _sqlite_authorizer(
     mode: OperationMode,
     *,
     allow_database_encoding_read: bool = False,
+    chat_append_fts_insert_active: Callable[[], bool] | None = None,
 ):
     denied_actions = set(_DENIED_SQLITE_ACTIONS)
     if mode is OperationMode.READ:
@@ -485,6 +497,16 @@ def _sqlite_authorizer(
 
     def authorize(action, first_argument, second_argument, database_name, trigger_name):
         if action in denied_actions:
+            if (
+                action == sqlite3.SQLITE_PRAGMA
+                and first_argument == "data_version"
+                and second_argument is None
+                and database_name == "main"
+                and trigger_name is None
+                and chat_append_fts_insert_active is not None
+                and chat_append_fts_insert_active()
+            ):
+                return sqlite3.SQLITE_OK
             if (
                 action == sqlite3.SQLITE_PRAGMA
                 and allow_database_encoding_read
@@ -517,8 +539,10 @@ def _restricted_sql_handle(
     ):
         raise RollingHistoryOwnerScopeError(_UNAVAILABLE)
     _assert_transaction_active(state)
+    fts_insert_active = False
 
     def execute(statement: str, parameters: object = ()) -> int | MaterializedRows:
+        nonlocal fts_insert_active
         if (
             type(active_operation) is not _ActiveSqlOperation
             or active_operation.handle is not handle
@@ -531,7 +555,22 @@ def _restricted_sql_handle(
             raise RollingHistoryOwnerScopeError(_UNAVAILABLE)
         _assert_transaction_active(state)
         _validate_business_statement(statement, mode)
-        result = state.connection.exec_driver_sql(statement, parameters)
+        scoped_fts_insert = (
+            mode is OperationMode.WRITE
+            and owner_identity.origin is ScopeOrigin.CHAT_APPEND
+            and statement == CHAT_APPEND_INSERT_MESSAGE_SQL
+            and type(parameters) is tuple
+            and len(parameters) == 9
+            and parameters[1] == owner_identity.session_id
+            and parameters[7] == owner_identity.session_id
+        )
+        if statement == CHAT_APPEND_INSERT_MESSAGE_SQL and not scoped_fts_insert:
+            raise RollingHistoryOwnerScopeError(_UNAVAILABLE)
+        fts_insert_active = scoped_fts_insert
+        try:
+            result = state.connection.exec_driver_sql(statement, parameters)
+        finally:
+            fts_insert_active = False
         try:
             _assert_transaction_active(state)
             if result.returns_rows:
@@ -826,6 +865,11 @@ def _restricted_sql_handle(
                 mode,
                 allow_database_encoding_read=(
                     owner_identity.origin is ScopeOrigin.LEGACY_MESSAGE_MIGRATION
+                ),
+                chat_append_fts_insert_active=(
+                    (lambda: fts_insert_active)
+                    if owner_identity.origin is ScopeOrigin.CHAT_APPEND
+                    and mode is OperationMode.WRITE else None
                 ),
             )
         )

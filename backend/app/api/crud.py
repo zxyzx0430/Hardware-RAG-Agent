@@ -39,6 +39,7 @@ from app.api.rolling_history import (
     validate_rolling_history_body_event_content,
 )
 from app.api.rolling_history_owner_scope import (
+    CHAT_APPEND_INSERT_MESSAGE_SQL,
     MaterializedRows,
     RollingHistoryOwnerScopeError,
     RollingHistorySqlHandle,
@@ -1300,11 +1301,7 @@ def append_message_v1(
                 for value in (payload.sources, payload.tool_calls, normalized_activity)
             )
             inserted = callback_handle.execute(
-                "INSERT INTO messages "
-                "(id, session_id, role, content, sources, tool_calls, activity, seq, status, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, "
-                "(SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE session_id = ?), "
-                "'complete', ?)",
+                CHAT_APPEND_INSERT_MESSAGE_SQL,
                 (
                     payload.id, session_id, payload.role, payload.content,
                     *json_values, session_id, created_at,

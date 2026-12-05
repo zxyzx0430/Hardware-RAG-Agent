@@ -1,6 +1,9 @@
 """Owner-authenticated SQLite CRUD plus server context assembly for active turns."""
 from contextlib import contextmanager
 from types import SimpleNamespace
+import sqlite3
+
+import pytest
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -22,9 +25,8 @@ def test_opt_in_write_before_model_and_exact_immutable_terminal(tmp_path, monkey
         conn.execute("PRAGMA foreign_keys=ON")
 
     sessions = sessionmaker(autoflush=False, bind=engine)
-    database.Base.metadata.create_all(bind=engine)
     monkeypatch.setattr(database, "engine", engine)
-    database._ensure_message_source_generation_schema()
+    database.init_db()  # Includes production FTS5/index triggers, not just ORM tables.
     monkeypatch.setattr(crud, "read_session_delete_epoch", lambda _sid: "")
     monkeypatch.setattr(rolling_history_owner_scope, "engine", engine)
 
@@ -88,6 +90,37 @@ def test_opt_in_write_before_model_and_exact_immutable_terminal(tmp_path, monkey
     assert append("turn-assistant", "assistant", "Different snapshot.").status_code == 409
     final = client.get(root + "/messages").json()["data"]["messages"]
     assert [row["id"] for row in final] == ["turn-user", "turn-assistant"]
+    with engine.connect() as conn:
+        indexed = conn.exec_driver_sql(
+            "SELECT m.id FROM messages_fts AS f JOIN messages AS m ON m.rowid = f.rowid "
+            "WHERE messages_fts MATCH ? ORDER BY m.seq",
+            ("sample",),
+        ).scalars().all()
+    assert indexed == ["turn-user", "turn-assistant"]
+    # Other authenticated SQL still cannot ask the handle to run a PRAGMA.
+    def pragma_attempt(handle, _scope):
+        return handle.execute("PRAGMA main.data_version")
+
+    with pytest.raises(rolling_history_owner_scope.RollingHistoryOwnerScopeError):
+        rolling_history_owner_scope.run_chat_append_owner_write_operation(
+            owner, sid, opted["incarnation_id"], pragma_attempt,
+        )
+
+    # This static capability cannot target a different session, independent
+    # of SQLite statement caching and even for the same authenticated owner.
+    def wrong_session_attempt(handle, _scope):
+        return handle.execute(rolling_history_owner_scope.CHAT_APPEND_INSERT_MESSAGE_SQL, (
+            "unrelated-probe", "different-session", "user", "Not indexed.",
+            "[]", "[]", "null", "different-session", "2026-01-01T00:00:00",
+        ))
+
+    with pytest.raises(rolling_history_owner_scope.RollingHistoryOwnerScopeError):
+        rolling_history_owner_scope.run_chat_append_owner_write_operation(
+            owner, sid, opted["incarnation_id"], wrong_session_attempt,
+        )
+    assert [row["id"] for row in client.get(root + "/messages").json()["data"]["messages"]] == [
+        "turn-user", "turn-assistant",
+    ]
 
     # Creating/populating an ordinary authenticated legacy conversation does not
     # migrate it over the top of its existing writes.
@@ -96,3 +129,21 @@ def test_opt_in_write_before_model_and_exact_immutable_terminal(tmp_path, monkey
     assert client.post(legacy + "/messages", json={"id": "old-msg", "role": "user", "content": "Old path."}).status_code == 200
     assert client.get(legacy + "/history-mode").json()["data"]["mode"] == "legacy"
     engine.dispose()
+
+
+def test_fts_authorizer_exception_is_exact_and_temporary():
+    make = rolling_history_owner_scope._sqlite_authorizer
+    write = rolling_history_owner_scope.OperationMode.WRITE
+    args = (sqlite3.SQLITE_PRAGMA, "data_version", None, "main", None)
+    in_insert = False
+    authorizer = make(write, chat_append_fts_insert_active=lambda: in_insert)
+    assert authorizer(*args) == sqlite3.SQLITE_DENY
+    in_insert = True
+    assert authorizer(*args) == sqlite3.SQLITE_OK
+    assert authorizer(sqlite3.SQLITE_PRAGMA, "data_version", None, "temp", None) == sqlite3.SQLITE_DENY
+    assert authorizer(sqlite3.SQLITE_PRAGMA, "data_version", "1", "main", None) == sqlite3.SQLITE_DENY
+    assert authorizer(sqlite3.SQLITE_PRAGMA, "foreign_keys", None, "main", None) == sqlite3.SQLITE_DENY
+    assert authorizer(sqlite3.SQLITE_PRAGMA, "data_version", None, "main", "other_trigger") == sqlite3.SQLITE_DENY
+    assert make(write)(*args) == sqlite3.SQLITE_DENY
+    in_insert = False
+    assert authorizer(*args) == sqlite3.SQLITE_DENY
