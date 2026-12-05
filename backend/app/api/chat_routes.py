@@ -16,6 +16,7 @@ from collections import Counter
 from collections.abc import Mapping
 from contextlib import ExitStack, contextmanager, nullcontext, nullcontext
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from enum import Enum
 from typing import Any, AsyncIterator, Literal, Optional
 
@@ -1853,6 +1854,8 @@ def _sanitized_run_request(payload: ChatRequest) -> dict[str, Any]:
 def _persisted_run_request(
     payload: ChatRequest,
     snapshot: AgentRequestSnapshot | None = None,
+    *,
+    creds: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Sanitized request plus the epoch fence that bounds a restart resume."""
     data = _sanitized_run_request(payload)
@@ -1861,7 +1864,15 @@ def _persisted_run_request(
             "session_delete": snapshot.session_delete_epoch,
             "memory_clear": snapshot.memory_clear_epoch,
         }
+    if creds is not None:
+        data["_resume_provider_target"] = _resume_provider_target(creds)
     return data
+
+
+def _resume_provider_target(creds: Mapping[str, Any]) -> str:
+    """Pin the model/endpoint without storing provider credentials."""
+    identity = [creds.get(field) for field in ("provider", "base_url", "model")]
+    return hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
 
 
 def _create_chat_run(
@@ -2582,7 +2593,7 @@ async def chat_sse(payload: ChatRequest, request: Request, user: dict = Depends(
             first_execution = False
         if first_execution:
             seeded_todos = _seed_plan_todos(run_session_id, approved_plan)
-    run_request_snapshot = _persisted_run_request(payload, request_snapshot)
+    run_request_snapshot = _persisted_run_request(payload, request_snapshot, creds=creds)
 
     async def event_generator():
         """SSE 流式生成器，带 CancelledError 处理 + idle timeout + finally 清理。"""
@@ -3105,11 +3116,73 @@ def read_compacted_context_event(
 
 
 class ResumeRequest(BaseModel):
-    """Carries the original ChatRequest + user's HITL decision."""
-    payload: ChatRequest
+    """Carries an explicit HITL decision for a live or persisted pause."""
+    payload: ChatRequest | None = None
     decision: Literal["allow", "deny", "stop"]
     call_id: StrictStr | None = Field(default=None, min_length=1, max_length=256)
     run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+
+
+def _load_reload_resume_payload(
+    run_store: Any | None, run_id: str, user: dict,
+) -> tuple[ChatRequest, str]:
+    """Read the existing snapshot only after authorizing the persisted run."""
+    unavailable = HTTPException(status_code=409, detail={"success": False, "error": {
+        "code": "RESUME_SNAPSHOT_UNAVAILABLE",
+        "message": "已暂停请求的安全快照不可用，请重新发起本轮请求。",
+    }})
+    if run_store is None:
+        raise unavailable
+    run = run_store.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail={"success": False, "error": {
+            "code": "RUN_NOT_FOUND", "message": "运行记录不存在。",
+        }})
+    authorize_run_session(run, user)
+    principal_id = _verified_principal_id(user)
+    if principal_id is None or _run_config(run).get("principal_id") != principal_id:
+        raise HTTPException(status_code=403, detail={"success": False, "error": {
+            "code": "RUN_ACCESS_DENIED", "message": "无权恢复该运行。",
+        }})
+    saved = run_store.get_latest_request_snapshot(run_id)
+    if (
+        not saved
+        or saved.get("run_id") != run_id
+        or saved.get("session_id") != run.get("session_id")
+    ):
+        raise unavailable
+    try:
+        expiry = datetime.fromisoformat(saved.get("expires_at"))
+        if expiry.tzinfo is None or expiry <= run_events.utc_now():
+            raise ValueError("resume snapshot expired")
+        raw = saved.get("payload_json")
+        fields = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(fields, dict):
+            raise ValueError("invalid resume snapshot")
+        target = fields.get("_resume_provider_target")
+        if not isinstance(target, str) or len(target) != 64:
+            raise ValueError("missing provider target")
+        # Credentials and transient uploads are not recovered from disk. The
+        # graph checkpoint owns its inputs; current provider credentials must
+        # resolve to the original target before any approval is consumed.
+        data = {key: value for key, value in fields.items() if key in ChatRequest.model_fields
+                and key not in {"tool_keys", "attachments"}}
+        if data.get("long_term_memory") is None:
+            data.pop("long_term_memory", None)
+        payload = ChatRequest.model_validate(data)
+    except (ValueError, TypeError) as exc:
+        raise unavailable from exc
+    if not payload.session_id or payload.session_id != run.get("session_id"):
+        raise unavailable
+    try:
+        session_epoch, memory_epoch = _capture_request_snapshot_epochs(payload.session_id)
+    except _RequestSnapshotEpochError as exc:
+        raise unavailable from exc
+    if fields.get("_recovery_epochs") != {
+        "session_delete": session_epoch, "memory_clear": memory_epoch,
+    }:
+        raise unavailable
+    return payload, target
 
 
 @router.post("/agent-sandbox/resume")
@@ -3117,8 +3190,16 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
     """Resume a paused Agent after user HITL decision."""
     if not _AGENT_PATH_AVAILABLE:
         return {"error": "Agent path unavailable"}
-    session_id = _session_memory_key(req.payload.session_id)
     run_store = _resolve_run_store()
+    reload_target: str | None = None
+    if req.payload is None:
+        if req.run_id is None:
+            raise HTTPException(status_code=422, detail={"success": False, "error": {
+                "code": "RESUME_RUN_REQUIRED", "message": "恢复时必须提供运行标识。",
+            }})
+        payload, reload_target = _load_reload_resume_payload(run_store, req.run_id, user)
+        req = req.model_copy(update={"payload": payload})
+    session_id = _session_memory_key(req.payload.session_id)
     run: dict[str, Any] | None = None
     is_restart_resume = False
     if req.run_id is not None:
@@ -3201,6 +3282,13 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
         request_snapshot = _restore_request_snapshot_from_run(
             run_store, run, req.payload, user,
         )
+    if reload_target is not None and (
+        request_snapshot is None or request_snapshot.run_id != req.run_id
+    ):
+        raise HTTPException(status_code=409, detail={"success": False, "error": {
+            "code": "RESUME_SNAPSHOT_UNAVAILABLE",
+            "message": "找不到该运行的暂停快照，请重新发起本轮请求。",
+        }})
     if (
         request_snapshot is None
         or request_snapshot.session_delete_epoch != pinned_session_epoch
@@ -3283,6 +3371,11 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
     request_snapshot = replace(request_snapshot, workspace_root=bound_root)
     effective_req = req.model_copy(update={"payload": effective_payload})
     creds = _resolve_creds(effective_payload, request)
+    if reload_target is not None and _resume_provider_target(creds) != reload_target:
+        raise HTTPException(status_code=409, detail={"success": False, "error": {
+            "code": "RESUME_PROVIDER_CHANGED",
+            "message": "模型或服务地址已变化，请切回原配置后再确认。",
+        }})
     reasoning_effort = await _resolve_reasoning_effort(effective_payload, creds)
     _require_resume_snapshot_current(request_snapshot, req.payload.session_id)
     from src.agent.context_guard import resolve_context_budget
@@ -3546,7 +3639,7 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
                 run_id=req.run_id,
                 principal_id=request_snapshot.principal_id,
                 session_id=session_id,
-                request_snapshot=_persisted_run_request(req.payload, request_snapshot),
+                request_snapshot=_persisted_run_request(req.payload, request_snapshot, creds=creds),
                 snapshot_provider=_persisted_registry_provider(request_snapshot),
                 emit_started=False,
                 on_finished=_finish_resume_run,

@@ -426,11 +426,14 @@ interface ResumeTerminalState {
   outcome: "running" | "error" | "awaiting_confirmation" | "success" | "stopped";
   errorMessage?: string;
   decision?: "allow" | "deny" | "stop";
+  finalized: boolean;
+  receivedDone?: boolean;
 }
 
 // Supplementary replay streams are per session; never run two at once.
 const _runReplayInFlight = new Set<string>();
 const _runReattachInFlight = new Set<string>();
+const _resumeInFlight = new Map<string, AbortController>();
 // One automatic "submit the plan" follow-up per session when plan mode ends
 // with research but without a submitted plan.
 const _planAutoRetryUsed = new Set<string>();
@@ -2625,7 +2628,17 @@ export const useChatStore = create<ChatState>((set, get) => {
       risk_level: evt.risk_level,
       startTime: Date.now(),
     };
-    resumeSteps.push(step);
+    const existing = evt.call_id
+      ? resumeSteps.findIndex((item) => item.type === "tool" && item.call_id === evt.call_id)
+      : -1;
+    // Approval intent and the subsequent authorized dispatch may have the
+    // same call ID. Render one row without removing either durable run event.
+    if (existing >= 0) {
+      const previous = resumeSteps[existing];
+      resumeSteps[existing] = { ...previous, ...step, id: previous.id, status: previous.status };
+    } else {
+      resumeSteps.push(step);
+    }
     _syncResumeActivity(sid, resumeSteps);
   }
 
@@ -2648,9 +2661,13 @@ export const useChatStore = create<ChatState>((set, get) => {
   function _finalizeResume(
     sid: string,
     resumeSteps: ActivityStep[],
-    outcome: "success" | "error" | "awaiting_confirmation" | "stopped" = "success",
-    errorMessage?: string,
+    terminal: ResumeTerminalState,
   ): void {
+    if (terminal.finalized) return;
+    terminal.finalized = true;
+    _resumeInFlight.delete(sid);
+    const outcome = terminal.outcome === "running" ? "success" : terminal.outcome;
+    const errorMessage = terminal.errorMessage;
     set((s) => {
       const isActive = s.activeSessionId === sid;
       const msgs = [...(isActive ? s.messages : (s.sessionMessages[sid] || []))];
@@ -2750,6 +2767,21 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   }
 
+  function _applyResumeEvent(
+    evt: ChatSSEEvent, sid: string, terminal: ResumeTerminalState, steps: ActivityStep[],
+  ): void {
+    if (terminal.finalized) return;
+    if (evt.type === "done") terminal.receivedDone = true;
+    if (
+      evt.type === "text" || evt.type === "thinking" || evt.type === "source"
+      || evt.type === "tool_call" || evt.type === "tool_result"
+    ) {
+      _markResumeAssistantPending(sid);
+    }
+    _updateResumeTerminal(evt, terminal);
+    _handleResumeEvent(evt, sid, steps);
+  }
+
   /** Update the terminal state of a resume stream from one SSE event. */
   function _updateResumeTerminal(evt: ChatSSEEvent, terminal: ResumeTerminalState): void {
     if (evt.type === "error") {
@@ -2796,26 +2828,29 @@ export const useChatStore = create<ChatState>((set, get) => {
     void apiSSE(`runs/${encodeURIComponent(runId)}/events`, undefined, {
       onEvent: (event, meta) => {
         const evt = event as ChatSSEEvent;
-        if (!_trackChatRunEvent(sid, evt, meta, onGap)) return;
+        if (resumeContext?.terminal.finalized || !_trackChatRunEvent(sid, evt, meta, onGap)) return;
         if (mode === "resume" && resumeContext) {
-          _updateResumeTerminal(evt, resumeContext.terminal);
-          _handleResumeEvent(evt, sid, resumeContext.steps);
+          _applyResumeEvent(evt, sid, resumeContext.terminal, resumeContext.steps);
         } else {
           _applyChatEvent(evt, sid, terminal);
         }
       },
       onDone: () => {
         if (mode === "resume" && resumeContext) {
-          const outcome = resumeContext.terminal.outcome === "running"
-            ? "success"
-            : resumeContext.terminal.outcome;
-          _finalizeResume(sid, resumeContext.steps, outcome, resumeContext.terminal.errorMessage);
+          if (resumeContext.terminal.receivedDone) {
+            _finalizeResume(sid, resumeContext.steps, resumeContext.terminal);
+          }
         } else {
           _finalizeChatStream(sid, terminal, Date.now());
         }
       },
       onError: (err) => {
         getLog()("warn", "chat", `运行事件补放失败: ${runId} - ${err.message}`);
+        if (resumeContext && !resumeContext.terminal.finalized) {
+          resumeContext.terminal.outcome = "error";
+          resumeContext.terminal.errorMessage = err.message;
+          _finalizeResume(sid, resumeContext.steps, resumeContext.terminal);
+        }
       },
     }, controller, { method: "GET", after: afterSeq, reconnect: { maxAttempts: 3 } })
       .finally(() => { _runReplayInFlight.delete(sid); });
@@ -2899,6 +2934,17 @@ export const useChatStore = create<ChatState>((set, get) => {
         const calls = pendingApprovalsToCalls(runState?.pending_approvals);
         if (calls.length > 0) {
           set({ pendingConfirm: { calls, count: calls.length, sessionId } });
+        }
+        // A fresh tab need not already have a local record for the active run.
+        // The run fetched from the owner-authorized endpoint is authoritative.
+        if (!localMatches) {
+          const record = startActiveRun(sessionId, runId, "awaiting_confirmation");
+          _syncActiveRunState(record, sessionId);
+        }
+        const pauseSeq = runState?.last_event_seq;
+        if (typeof pauseSeq === "number" && pauseSeq > 0) {
+          const record = updateRunSeq(sessionId, runId, pauseSeq);
+          if (record) _syncActiveRunState(record, sessionId);
         }
         _markRunStatus(sessionId, runId, "awaiting_confirmation");
         _patchRunView(sessionId, {
@@ -3361,9 +3407,14 @@ export const useChatStore = create<ChatState>((set, get) => {
   },
 
   resumeAgent: (decision) => {
-    const payload = get()._lastAgentPayload;
     const confirm = get().pendingConfirm;
     const sid = confirm?.sessionId || get().streamingSessionId || get().activeSessionId;
+    if (_resumeInFlight.has(sid)) return;
+    const cachedPayload = get()._lastAgentPayload;
+    const payload = cachedPayload?.session_id && cachedPayload.session_id !== sid ? null : cachedPayload;
+    const existingMessages = get().activeSessionId === sid ? get().messages : get().sessionMessages[sid] || [];
+    const last = existingMessages.at(-1);
+    const resumeSteps: ActivityStep[] = last?.role === "assistant" ? [...(last.activity?.steps || [])] : [];
     const runRecord = get().activeRuns[sid] ?? getActiveRun(sid);
     const runId = runRecord?.runId;
     const callId = confirm?.calls[0]?.call_id;
@@ -3388,8 +3439,9 @@ export const useChatStore = create<ChatState>((set, get) => {
       streamingStartTime: Date.now(),
     }));
     const controller = new AbortController();
-    const resumeSteps: ActivityStep[] = [];
-    const resumeTerminal: ResumeTerminalState = { outcome: "running", decision };
+    const resumeTerminal: ResumeTerminalState = { outcome: "running", decision, finalized: false };
+    let waitingOnGapReplay = false;
+    _resumeInFlight.set(sid, controller);
     set({ currentSseRequest: controller });
     apiSSE("agent-sandbox/resume", {
       ...(payload ? { payload } : {}),
@@ -3399,35 +3451,24 @@ export const useChatStore = create<ChatState>((set, get) => {
     }, {
       onEvent: (event, meta) => {
         const evt = event as ChatSSEEvent;
+        if (resumeTerminal.finalized) return;
         if (!_trackChatRunEvent(sid, evt, meta, (trackedRunId, after) => {
+          waitingOnGapReplay = true;
           _replayRunEvents(sid, trackedRunId, after, "resume", { terminal: resumeTerminal, steps: resumeSteps });
         })) return;
-        if (
-          evt.type === "text"
-          || evt.type === "thinking"
-          || evt.type === "source"
-          || evt.type === "tool_call"
-          || evt.type === "tool_result"
-        ) {
-          // Resume updates an assistant row that already exists on the server.
-          // Mark its local snapshot dirty before applying the event so refresh
-          // reconciles it by the same stable ID instead of accepting stale data.
-          _markResumeAssistantPending(sid);
-        }
-        _updateResumeTerminal(evt, resumeTerminal);
-        _handleResumeEvent(evt, sid, resumeSteps);
+        _applyResumeEvent(evt, sid, resumeTerminal, resumeSteps);
       },
-      onDone: () => _finalizeResume(
-        sid,
-        resumeSteps,
-        resumeTerminal.outcome === "running" ? "success" : resumeTerminal.outcome,
-        resumeTerminal.errorMessage,
-      ),
+      onDone: () => {
+        if (!waitingOnGapReplay || resumeTerminal.receivedDone) {
+          _finalizeResume(sid, resumeSteps, resumeTerminal);
+        }
+      },
       onError: (err) => {
+        if (resumeTerminal.finalized) return;
         resumeTerminal.outcome = "error";
         resumeTerminal.errorMessage = err.message;
         getLog()("error", "chat", `Agent 恢复流错误: ${err.message}`);
-        _finalizeResume(sid, resumeSteps, "error", err.message);
+        _finalizeResume(sid, resumeSteps, resumeTerminal);
       },
     }, controller, {
       reconnect: { maxAttempts: 5 },
@@ -3439,6 +3480,10 @@ export const useChatStore = create<ChatState>((set, get) => {
         if (updated) _syncActiveRunState(updated, sid);
       },
       onRunId: (id) => _beginActiveRun(sid, id),
+    }).finally(() => {
+      if (_resumeInFlight.get(sid) === controller && (!waitingOnGapReplay || controller.signal.aborted)) {
+        _resumeInFlight.delete(sid);
+      }
     });
   },
 

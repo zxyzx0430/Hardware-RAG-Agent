@@ -90,6 +90,8 @@ export interface ToolCallSSEEvent {
   tool_confirm_required?: boolean;
   risk_level?: 'low' | 'medium' | 'high';
   decision_source?: string;
+  /** Proposal shown for confirmation or the actual authorized tool dispatch. */
+  phase?: 'proposal' | 'execution';
   /** Backend wall-clock time (unix seconds) when the tool_call was emitted. */
   timestamp?: number;
 }
