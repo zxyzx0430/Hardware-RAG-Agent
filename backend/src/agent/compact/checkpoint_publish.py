@@ -956,6 +956,29 @@ def _initial_freeze(value, state, depth=0):
     return (type(value), identity)
 
 
+def _known_initial_factory_config(config) -> bool:
+    # Native pinned LangChain attaches only these defaults on create_agent.
+    # Exact built-in types are required; no custom equality or callback gets
+    # a chance to turn this check into an authorization claim.
+    if config is None:
+        return True
+    if type(config) is not dict or any(type(key) is not str for key in config):
+        return False
+    if not config:
+        return True
+    if set(config) != {"recursion_limit", "metadata", "configurable"}:
+        return False
+    meta, options = config["metadata"], config["configurable"]
+    return (
+        type(config["recursion_limit"]) is int and config["recursion_limit"] == 9999
+        and type(meta) is dict and tuple(meta) == ("ls_integration",)
+        and all(type(key) is str for key in meta)
+        and type(meta["ls_integration"]) is str
+        and meta["ls_integration"] == "langchain_create_agent"
+        and type(options) is dict and not options
+    )
+
+
 def _initial_graph_snapshot(agent):
     """Authenticate installed native START semantics, then snapshot mutable fields."""
     from langchain.agents import factory as lc_factory
@@ -973,7 +996,8 @@ def _initial_graph_snapshot(agent):
     from typing_extensions import is_typeddict
 
     if (type(agent) is not CompiledStateGraph or type(agent.checkpointer) is not AsyncSqliteSaver
-            or agent.config or agent.store is not None or agent.cache is not None
+            or not _known_initial_factory_config(agent.config)
+            or agent.store is not None or agent.cache is not None
             or agent.builder.managed or agent.builder.branches.get(START)
             or any(START in starts for starts, _end in agent.builder.waiting_edges)
             or {end for start, end in agent.builder.edges if start == START} != {"model"}
@@ -1066,6 +1090,10 @@ def _initial_graph_snapshot(agent):
                       tuple(getattr(type(channel), method) for method in (
                           "copy", "from_checkpoint", "update", "checkpoint", "get"))))
     for node in (start, entry):
+        # Pregel lazily materializes these native cache fields on state
+        # inspection. Initialize them before sealing so the later proof
+        # compares them by identity rather than ignoring possible changes.
+        _ = node.node, node.input_cache_key
         parts.append(("node", id(node), _initial_freeze(vars(node), state)))
         parts.append(("bound", _initial_freeze(vars(node.bound), state)))
     for writers in (start.writers, start.flat_writers):
@@ -1073,7 +1101,7 @@ def _initial_graph_snapshot(agent):
             parts.append(("writer", id(writer), _initial_freeze(vars(writer), state),
                           tuple((type(item), tuple(_initial_freeze(v, state) for v in item))
                                 for item in writer.writes)))
-    for name in ("nodes", "channels", "input_channels", "output_channels", "stream_channels",
+    for name in ("config", "nodes", "channels", "input_channels", "output_channels", "stream_channels",
                  "stream_mode", "stream_eager", "interrupt_before_nodes", "interrupt_after_nodes",
                  "trigger_to_nodes", "context_schema", "schema_to_mapper", "_state_mapper",
                  "_output_mapper", "_serde_allowlist", "stream_transformers", "name"):
@@ -1354,7 +1382,10 @@ async def publish_initial_request_context(
         if _host_message_digest(candidate_copy) != digest:
             return _InitialPublicationResult("REFUSED", "changed_before_save")
         adapter = _InitialPublicationSaver(saver, binding.graph_thread_id, digest)
-        publishing = agent.copy({"checkpointer": adapter})
+        # Native Pregel construction replaces its private TASKS channel.
+        # Give the publication copy its own mapping so that operation cannot
+        # rewrite the sealed source graph's channel identity.
+        publishing = agent.copy({"checkpointer": adapter, "channels": dict(agent.channels)})
         applied_config = await publishing.aupdate_state(
             host_config, {"messages": candidate_copy}, as_node=START,
         )
