@@ -81,3 +81,29 @@ async def test_real_graph_write_and_paired_approval_receipt(tmp_path, scenario, 
     else:
         assert not path.exists()
         assert results[0]["success"] is False
+
+
+@pytest.mark.asyncio
+async def test_tool_proposal_and_execution_share_one_activity_id():
+    from langchain_core.messages import AIMessage
+    from src.agent.approval_dispatch import ApprovedDispatch
+    from src.agent.sse_adapter import _emit_tool_calls_from_message
+
+    call = {"name": "write_file", "id": "same-call", "args": {"path": "note.txt", "content": "text"}}
+    parts = []
+    _emit_tool_calls_from_message(
+        parts,
+        AIMessage(content="", tool_calls=[call]),
+        Counter(), {}, {"step_index": 0},
+    )
+    proposed, = _payloads(parts[0])
+    assert (proposed["type"], proposed["phase"]) == ("tool_call", "proposal")
+
+    state = {"step_index": 0}
+    with bind_approved_dispatch(call["id"]):
+        dispatched = ApprovedDispatch(call["id"], call["name"], call["args"], "medium", 100.)
+        execution = await _convert_chunk_to_sse("custom", dispatched, Counter(), {}, state)
+        assert await _convert_chunk_to_sse("custom", dispatched, Counter(), {}, state) is None
+    executed, = _payloads(execution)
+    assert (executed["type"], executed["phase"]) == ("tool_call", "execution")
+    assert proposed["call_id"] == executed["call_id"] == call["id"]

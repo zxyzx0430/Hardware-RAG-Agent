@@ -1026,6 +1026,7 @@ def _emit_tool_call(
         "timestamp": time.time(),
         "risk_level": risk_level,
         "decision_source": decision_source,
+        "phase": "proposal",
     }))
 
 

@@ -3,6 +3,10 @@
 The pending call already has a proposal event on the pre-pause stream. A
 standalone resume stream also needs an execution event, but only once the
 router passes its normal gates and claims a real invocation.
+
+Both product frames use the existing tool_call event. A consumer presents one
+tool step per call_id and can distinguish proposal from execution via phase.
+The real tool_result still determines whether that step succeeded.
 """
 from __future__ import annotations
 
