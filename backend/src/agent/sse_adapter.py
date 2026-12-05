@@ -64,8 +64,6 @@ from src.agent.telemetry import (
 
 logger = logging.getLogger(__name__)
 
-# Cap how many tool_calls from a single chunk are surfaced as SSE events.
-MAX_TOOL_CALLS_DISPLAY: int = 3
 AGENT_HEARTBEAT_INTERVAL = 15
 AGENT_STREAM_IDLE_TIMEOUT_S = 300
 
@@ -974,7 +972,10 @@ def _emit_tool_calls_from_message(
     timing = state.get("agent_timing")
     if timing is not None:
         timing.begin_tool_batch([tc.get("id") for tc in msg.tool_calls])
-    for tc in msg.tool_calls[:MAX_TOOL_CALLS_DISPLAY]:
+    # Complete live model updates are the source of each proposed call. The
+    # durable stream is a contract, not the UI's presentation limit: every
+    # proposal needs its own ID so the eventual result can pair with it.
+    for tc in msg.tool_calls:
         _emit_tool_call(parts, tc, call_counter, call_start_time, state)
 
 
