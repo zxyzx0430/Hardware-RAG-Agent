@@ -1699,6 +1699,26 @@ def _owner_history_scope(archive_scope, authenticated_user):
     return _fail_open()
 
 
+@contextmanager
+def _owner_tool_history_scope(archive_scope, authenticated_user):
+    """Open an exact host TOOL capability before entering COMPACTION scope."""
+    from contextlib import ExitStack
+    from app.api.rolling_history_owner_tool_scope import (
+        RollingHistoryOwnerToolScopeUnavailable,
+        rolling_history_owner_tool_scope,
+    )
+
+    with ExitStack() as stack:
+        if archive_scope is not None and isinstance(authenticated_user, dict):
+            try:
+                stack.enter_context(rolling_history_owner_tool_scope(authenticated_user))
+            except RollingHistoryOwnerToolScopeUnavailable:
+                # Legacy/unowned paths may still chat, but never read owner
+                # history. Do not swallow failures inside the actual stream.
+                logger.debug("Owner TOOL history capability unavailable")
+        yield
+
+
 async def _stream_agent_in_context(
     agent, agent_input, config, counter, permission_mode, model, tool_context,
     writer_binding=None, writer_lease=None, requested_max_tokens=None,
@@ -1722,7 +1742,10 @@ async def _stream_agent_in_context(
         install_scope = nullcontext()
     with activate_tool_context(tool_context), install_scope:
         with bind_compaction_archive(archive_scope), bind_tool_event_archive(tool_event_scope):
-            with _owner_history_scope(archive_scope, authenticated_user):
+            with (
+                _owner_tool_history_scope(tool_event_scope, authenticated_user),
+                _owner_history_scope(archive_scope, authenticated_user),
+            ):
                 with _request_writer_context(
                     writer_binding, writer_lease, model, config, request_snapshot,
                 ):
@@ -3851,8 +3874,14 @@ async def _resume_in_context(ctx: ResumeContext, snapshot: AgentRequestSnapshot,
 
         install_scope = activate_install_binding(install_grant)
     with activate_tool_context(snapshot.tool_context), install_scope, sidecar_scope:
-        with bind_compaction_archive(snapshot.context_event_scope):
-            with _owner_history_scope(snapshot.context_event_scope, ctx.authenticated_user):
+        with (
+            bind_compaction_archive(snapshot.context_event_scope),
+            bind_tool_event_archive(snapshot.tool_event_scope),
+        ):
+            with (
+                _owner_tool_history_scope(snapshot.tool_event_scope, ctx.authenticated_user),
+                _owner_history_scope(snapshot.context_event_scope, ctx.authenticated_user),
+            ):
                 with _request_writer_context(ctx.writer_binding, ctx.writer_lease, ctx.model, ctx.config, snapshot):
                     async for event in handler(
                         ctx.agent, ctx.config, ctx.req.decision, ctx.call_counter,
