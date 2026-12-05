@@ -264,6 +264,8 @@ class ToolRouter:
                 return self._finish_ledger_decision(
                     race, call_id, spec, audit_args, ctx,
                 )
+        from app.api.tool_invocation_archive import archive_dispatched_invocation, capture_invocation
+        invocation_capture = capture_invocation(ctx, spec, call_id, args)
         capture = self._begin_change_capture(call_id, spec, args, ctx)
         from src.agent.approval_dispatch import emit_approved_dispatch
 
@@ -273,6 +275,7 @@ class ToolRouter:
         )
         envelope = await self._run_pipeline(state, validated=True)
         self._finish_change_capture(capture, envelope)
+        archive_dispatched_invocation(invocation_capture, ctx, envelope)
         reference = _archive_tool_observation(envelope, spec, ctx)
         result = _with_observation_status(envelope, reference)
         if ledger is not None:

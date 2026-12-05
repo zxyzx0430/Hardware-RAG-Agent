@@ -1549,7 +1549,9 @@ def purge_session_observations(db: Any, session_id: str) -> int:
         deleted += db.query(Settings).filter(Settings.key.in_(body_keys)).delete(
             synchronize_session=False,
         )
-    return deleted
+    from app.api.tool_invocation_archive import purge_session_invocations
+
+    return deleted + purge_session_invocations(db, session_id)
 
 def read_tool_observation(
     reference: str,
