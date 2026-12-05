@@ -242,9 +242,10 @@ function _parseArgs(args: PendingApprovalRecord["args"]): Record<string, unknown
 export async function fetchRunState(runId: string): Promise<RunStateResponse | null> {
   if (!runId) return null;
   try {
-    const data = await apiGet<RunStateResponse>(`runs/${encodeURIComponent(runId)}`);
-    if (!data || typeof data !== "object") return null;
-    return data;
+    const raw = await apiGet<unknown>(
+      `runs/${encodeURIComponent(runId)}`, undefined, { preserveTopLevel: true },
+    );
+    return normalizeRunStatePayload(raw);
   } catch {
     return null;
   }
@@ -262,7 +263,9 @@ export async function fetchRunState(runId: string): Promise<RunStateResponse | n
 export async function fetchActiveRun(sessionId: string): Promise<RunStateResponse | null> {
   if (!sessionId) return null;
   try {
-    const raw = await apiGet<unknown>(`sessions/${encodeURIComponent(sessionId)}/runs/active`);
+    const raw = await apiGet<unknown>(
+      `sessions/${encodeURIComponent(sessionId)}/runs/active`, undefined, { preserveTopLevel: true },
+    );
     return normalizeRunStatePayload(raw);
   } catch {
     return null;

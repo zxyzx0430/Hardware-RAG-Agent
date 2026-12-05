@@ -82,16 +82,16 @@ describe("approved chat reload through the product client", () => {
         return json({ messages: [...rows.values()] });
       }
       if (path === `sessions/${sid}/runs/active`) {
-        if (status !== "awaiting_confirmation") return json(null);
-        return json({
-          run_id: runId, status, last_event_seq: 5,
+        const active = status === "awaiting_confirmation" ? {
+          id: runId, status, last_event_seq: 5,
           pending_approvals: [{
             id: "approval-1", run_id: runId, call_id: callId, tool_name: calls[0].name,
             args: calls[0].args, risk_level: "high", status: "pending",
           }],
-        });
+        } : null;
+        return Response.json({ success: true, session_id: sid, active_run: active, runs: active ? [active] : [] });
       }
-      if (path === `runs/${runId}`) return json({ run_id: runId, status });
+      if (path === `runs/${runId}`) return Response.json({ success: true, status, run: { id: runId, status } });
       return json({});
     }));
 

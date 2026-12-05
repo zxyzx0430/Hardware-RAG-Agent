@@ -155,7 +155,7 @@ export function ensureAuthSession(force = false): Promise<boolean> {
 }
 
 // ─── Response Unwrapping ─────────────────────────────────────
-async function unwrapResponse<T>(res: Response): Promise<T> {
+async function unwrapResponse<T>(res: Response, preserveTopLevel = false): Promise<T> {
   if (!res.ok) {
     // Try to read error body for a more informative message
     let detail = "";
@@ -173,7 +173,9 @@ async function unwrapResponse<T>(res: Response): Promise<T> {
     // 兼容旧格式响应（如 /api/sessions, /api/settings 等不带 success 字段）
     return json as T;
   }
-  if (json.success === true) return json.data as T;
+  if (json.success === true) {
+    return (preserveTopLevel && !Object.prototype.hasOwnProperty.call(json, "data") ? json : json.data) as T;
+  }
   if (json.success === false) {
     const err = json.error ?? {};
     throw new ApiError(err.code ?? "UNKNOWN", err.message ?? "Unknown error", err.details);
@@ -189,11 +191,13 @@ function fetchWithTimeout(url: string, opts: RequestInit, timeoutMs = 8000): Pro
 }
 
 // ─── apiGet ──────────────────────────────────────────────────
-export async function apiGet<T>(path: string, timeoutMs?: number): Promise<T> {
+export async function apiGet<T>(
+  path: string, timeoutMs?: number, options?: { preserveTopLevel?: boolean },
+): Promise<T> {
   const headers = { ...getAuthHeaders() };
   try {
     const res = await fetchWithTimeout(`/api/${path.replace(/^\//, "")}`, { headers }, timeoutMs);
-    const result = await unwrapResponse<T>(res);
+    const result = await unwrapResponse<T>(res, options?.preserveTopLevel);
     getLog()("ok", "api", `GET ${path} → OK`);
     return result;
   } catch (err) {
