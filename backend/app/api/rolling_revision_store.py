@@ -5312,6 +5312,18 @@ def _read_v2_publication_body_event_metadata(
     return result
 
 
+def read_rolling_history_v2_locator_metadata(
+    *,
+    pin: RollingHistoryV2LocatorPagePin,
+    page_index: int,
+    locator: RollingHistoryV2EventLocator,
+) -> _PublicationBodyEventMetadata:
+    """Read verified V2 event metadata without loading the body."""
+    return _read_v2_publication_body_event_metadata(
+        pin=pin, page_index=page_index, locator=locator,
+    )
+
+
 def _read_v2_publication_event(
     *,
     pin: RollingHistoryV2LocatorPagePin,

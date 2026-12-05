@@ -13,7 +13,7 @@ import re
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import Context, ContextVar, copy_context
 from dataclasses import dataclass
 from threading import Lock
 from typing import Any, Callable, Literal, TypeVar
@@ -274,6 +274,7 @@ class _SharedReadState:
         "opaque_reads",
         "opaque_page_event_budget",
         "opaque_chunk_byte_budget",
+        "reader_context",
     )
 
     def __init__(
@@ -294,6 +295,7 @@ class _SharedReadState:
         self.opaque_reads = 0
         self.opaque_page_event_budget = 0
         self.opaque_chunk_byte_budget = 0
+        self.reader_context: Context | None = None
 
     def snapshot_for_read(
         self,
@@ -301,6 +303,32 @@ class _SharedReadState:
         """Linearize read admission against close and recheck the host scope."""
         with self.lock:
             return self._snapshot_locked()
+
+    def capture_reader_context(self) -> None:
+        """Capture only the host context entered before compaction binding."""
+        with self.lock:
+            self._snapshot_locked()
+            self.reader_context = copy_context()
+
+    def copy_reader_context(self) -> Context:
+        with self.lock:
+            self._snapshot_locked()
+            if self.reader_context is None:
+                raise _unavailable()
+            return self.reader_context.copy()
+
+    def admit_bounded_read(self, *, page: int = 0, body_bytes: int = 0) -> None:
+        with self.lock:
+            self._snapshot_locked()
+            if (
+                self.opaque_reads >= _OPAQUE_MAX_READS
+                or self.opaque_page_event_budget + page > _OPAQUE_MAX_PAGE_EVENT_BUDGET
+                or self.opaque_chunk_byte_budget + body_bytes > _OPAQUE_MAX_CHUNK_BYTE_BUDGET
+            ):
+                raise _unavailable()
+            self.opaque_reads += 1
+            self.opaque_page_event_budget += page
+            self.opaque_chunk_byte_budget += body_bytes
 
     def _snapshot_locked(
         self,
@@ -591,6 +619,7 @@ class _SharedReadState:
             self.scope = None
             self.scope_fields = ()
             self.owner_identity = None
+            self.reader_context = None
             self.opaque_handles.clear()
             self.opaque_handle_bytes = 0
             self.opaque_reads = 0
@@ -657,6 +686,9 @@ class RollingHistoryOwnerToolCapability:
     ) -> RollingHistoryOwnerToolPage:
         """Read a persistent snapshot position through the current TOOL owner."""
         state = self.__state
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise _unavailable()
+        state.admit_bounded_read(page=limit)
         result = await self._run_tool_operation(
             state,
             lambda: _page_snapshot_for_state(state, cursor, limit),
@@ -704,6 +736,7 @@ class RollingHistoryOwnerToolCapability:
     async def open_snapshot_opaque(self, snapshot_handle: str | None = None) -> str:
         """Open or idempotently reopen a stable snapshot locator."""
         state = self.__state
+        state.admit_bounded_read()
         return await self._run_tool_operation(
             state,
             lambda: _open_snapshot_for_state(state, snapshot_handle),
@@ -720,6 +753,9 @@ class RollingHistoryOwnerToolCapability:
     ) -> RollingHistoryOwnerToolChunk:
         """Read one bounded chunk using persistent event and chunk locators."""
         state = self.__state
+        if type(byte_budget) is not int or not 4 <= byte_budget <= _OPAQUE_MAX_CHUNK_CALL_BYTES:
+            raise _unavailable()
+        state.admit_bounded_read(body_bytes=byte_budget)
         result = await self._run_tool_operation(
             state,
             lambda: _read_locator_chunk_for_state(
@@ -776,9 +812,9 @@ class RollingHistoryOwnerToolCapability:
         *,
         require_untrusted: bool = True,
     ) -> _T:
-        state.snapshot_for_read()
+        reader_context = state.copy_reader_context()
         try:
-            result = await asyncio.to_thread(operation)
+            result = await asyncio.to_thread(reader_context.run, operation)
         except asyncio.CancelledError:
             state.revoke()
             raise
@@ -951,6 +987,7 @@ def rolling_history_owner_tool_scope(
     capability = RollingHistoryOwnerToolCapability(state)
     token = _ACTIVE_OWNER_TOOL_STATE.set(state)
     try:
+        state.capture_reader_context()
         yield capability
     finally:
         try:

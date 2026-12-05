@@ -780,9 +780,20 @@ def open_rolling_history_owner_snapshot(
     snapshot_handle: str | None = None,
     expected_owner_identity: RollingHistoryOwnerIdentity,
 ) -> str:
-    """Open or reopen a durable locator through the route's current TOOL owner."""
+    """Open or reopen a verified V2/legacy locator under the current TOOL owner."""
+    from app.api import rolling_history_owner_v2_reader as v2
     from app.api.rolling_history_locator_store import open_owner_history_snapshot
 
+    if snapshot_handle is None:
+        token = v2.open_snapshot(authenticated_user, expected_owner_identity)
+        if token is not None:
+            return token
+    else:
+        pos = v2.find_position(snapshot_handle)
+        if pos is not None:
+            return v2.open_snapshot(
+                authenticated_user, expected_owner_identity, snapshot_handle, pos,
+            )
     return open_owner_history_snapshot(
         authenticated_user,
         snapshot_handle=snapshot_handle,
@@ -798,8 +809,12 @@ def page_rolling_history_owner_snapshot(
     expected_owner_identity: RollingHistoryOwnerIdentity,
 ) -> RollingHistoryOwnerLocatorPage:
     """Read a stable metadata page, re-resolving its locator in the owner READ."""
+    from app.api import rolling_history_owner_v2_reader as v2
     from app.api.rolling_history_locator_store import read_owner_history_page
 
+    pos = v2.find_position(snapshot_handle)
+    if pos is not None:
+        return v2.read_page(authenticated_user, expected_owner_identity, pos, limit=limit)
     return read_owner_history_page(
         authenticated_user,
         snapshot_handle,
@@ -816,9 +831,19 @@ def read_rolling_history_owner_locator_chunk(
     byte_budget: int = _DEFAULT_CHUNK_BYTES,
     expected_owner_identity: RollingHistoryOwnerIdentity,
 ) -> RollingHistoryOwnerLocatorChunk:
-    """Read a verified body chunk without materializing the inline v1 event row."""
+    """Read a verified body chunk without materializing the full event."""
+    from app.api import rolling_history_owner_v2_reader as v2
     from app.api.rolling_history_locator_store import read_owner_history_chunk
 
+    pos = v2.find_position(event_handle)
+    if pos is not None:
+        continuation = None if cursor_handle is None else v2.find_position(cursor_handle)
+        if cursor_handle is not None and continuation is None:
+            raise RollingHistoryOwnerReaderUnavailable(_UNAVAILABLE)
+        return v2.read_chunk(
+            authenticated_user, expected_owner_identity, event_handle, pos,
+            continuation=continuation, byte_budget=byte_budget,
+        )
     return read_owner_history_chunk(
         authenticated_user,
         event_handle,
