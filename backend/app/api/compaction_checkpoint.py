@@ -2035,8 +2035,51 @@ def host_publication_binding_is_current_in_transaction(
         return False
 
 
+def _host_runtime_restore_matches(
+    db, scope, publication, message_ids, incoming_count, memory_epoch,
+) -> bool:
+    """Check precise source identities and an un-cleared projection in this read."""
+    from app.api.context_events import _read_batch_record
+    from app.api.memory_epoch import MEMORY_CLEAR_EPOCH_KEY
+    from app.db.memory_models import MemorySnapshot
+
+    if (type(message_ids) is not tuple or len(message_ids) != incoming_count
+            or type(memory_epoch) is not str):
+        return False
+    row = db.get(Settings, MEMORY_CLEAR_EPOCH_KEY)
+    observed_epoch = "" if row is None else row.value
+    if observed_epoch != memory_epoch:
+        return False
+    projection = db.query(MemorySnapshot.id).filter(
+        MemorySnapshot.session_id == scope.session_id,
+        MemorySnapshot.principal_hash == scope.principal_hash,
+        MemorySnapshot.delete_epoch == scope.session_epoch,
+        MemorySnapshot.memory_epoch == memory_epoch,
+        MemorySnapshot.seal_id == publication["seal_id"],
+        MemorySnapshot.generation == publication["seal_version"],
+    ).first()
+    if projection is None:
+        return False
+    refs = _references(publication["references"], scope)
+    ids = message_ids[: len(refs)]
+    if any(type(message_id) is not str or not message_id for message_id in ids):
+        return False
+    if len(set(ids)) != len(ids):
+        return False
+    for message_id, reference in zip(ids, refs, strict=True):
+        event_scope = replace(scope, request_id=reference.request_id)
+        _event, binding = _read_batch_record(db, event_scope, reference, _BATCH_BYTES)
+        if binding is None or binding.binding_sha256 != reference.source_binding_sha256:
+            return False
+        if json.loads(binding.source_metadata_json).get("message_id") != message_id:
+            return False
+    return True
+
+
 def load_published_context(
     scope: ContextEventScope, incoming: list, *, skills_mode: str,
+    source_message_ids: tuple[str | None, ...] | None = None,
+    memory_epoch: str | None = None,
 ) -> HostContextReplacement | None:
     """Return a verified prefix plan without mutating input or enabling restore.
 
@@ -2067,6 +2110,11 @@ None means preserve complete input or explicitly fail, never trim or guess.
             prefix = _host_plain_events(incoming[:prefix_count])
             if prefix != events or _host_digest(_host_json(prefix)) != value["coverage"]["prefix_sha256"]:
                 return None
+            if source_message_ids is not None or memory_epoch is not None:
+                if not _host_runtime_restore_matches(
+                    db, scope, value, source_message_ids, len(incoming), memory_epoch,
+                ):
+                    return None
             checkpoint = SystemMessage(content=content, additional_kwargs={
                 _REFS: value["references"], _MARKER: {
                     "id": value["seal_id"], "version": value["seal_version"], "sha256": value["content_sha256"],

@@ -1178,6 +1178,7 @@ async def _admit_published_history(
     source_message_ids: tuple[str | None, ...] | None = None,
     transient_current_user: bool = True,
     verified_source_ids: bool = False,
+    require_current_projection: bool = False,
 ) -> tuple[list, tuple[str | None, ...] | None]:
     """Offer complete plain input to the host reader; never infer publication."""
     if (type(source_message_ids) is not tuple
@@ -1217,8 +1218,17 @@ async def _admit_published_history(
                 or scope.session_epoch != snapshot.session_delete_epoch
         ):
             return unchanged()
+        runtime_fences = {}
+        if require_current_projection:
+            if not verified_source_ids or snapshot.memory_clear_epoch is None:
+                return unchanged()
+            runtime_fences = {
+                "source_message_ids": source_message_ids[:persisted_end],
+                "memory_epoch": snapshot.memory_clear_epoch,
+            }
         replacement = await _run_host_record_transaction(
             load_published_context, scope, persisted_messages, skills_mode="off",
+            **runtime_fences,
         )
         if type(replacement) is not HostContextReplacement:
             return unchanged()
@@ -1580,6 +1590,17 @@ async def _run_agent_stream(
             bind_compaction_archive(snapshot.context_event_scope),
             _owner_history_scope(snapshot.context_event_scope, authenticated_user),
         ):
+            if verified_history and snapshot.skills_mode == "off" and snapshot.context_event_scope is not None:
+                admission_snapshot = replace(snapshot, request_id=snapshot.context_event_scope.request_id)
+                admitted, admitted_ids = await _admit_published_history(
+                    admission_snapshot, effective_payload, agent_messages,
+                    source_message_ids=request_source_message_ids,
+                    verified_source_ids=True, require_current_projection=True,
+                )
+                _require_request_snapshot_epochs_current(snapshot, payload.session_id)
+                agent_input["messages"] = admitted
+                compaction_source_message_ids = admitted_ids
+                compaction_source_message_ids_out[:] = [admitted_ids]
             async for sse in _check_and_compact_history(
                 effective_payload, creds, agent_input, context_budget,
                 request_snapshot=snapshot,
