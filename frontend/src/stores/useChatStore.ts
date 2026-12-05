@@ -517,6 +517,7 @@ const PENDING_SAVE_PREFIX = "hwrag_pending_save_";
 const LOCAL_PENDING_SAVE_FIELD = "__hwrag_pending_save";
 const _messageSaveQueues = new Map<string, Promise<void>>();
 const _localMessageSnapshotFailures = new Set<string>();
+const _pendingShards = new Map<string, Message[]>();
 const _localStatusRefreshQueued = new Set<string>();
 
 function _scheduleLocalSaveStatusRefresh(sessionId: string): void {
@@ -539,6 +540,10 @@ function _scheduleLocalSaveStatusRefresh(sessionId: string): void {
 }
 
 function saveSessionMessages(sessionId: string, msgs: unknown): boolean {
+  // An explicit snapshot supersedes any queued streaming draft. In particular
+  // a debounced draft must never overwrite the acknowledged terminal snapshot
+  // (or put a cleared pending-write marker back on disk after success).
+  _pendingShards.delete(sessionId);
   const hadLocalFailure = _localMessageSnapshotFailures.has(sessionId);
   const persisted = writeSessionMessages(sessionId, msgs);
   if (persisted) _localMessageSnapshotFailures.delete(sessionId);
@@ -944,6 +949,10 @@ function parseMessageContent(raw: unknown): string | ContentPart[] {
 function serializeMessageContent(content: string | ContentPart[]): string {
   if (typeof content === "string") return content;
   return JSON.stringify(content);
+}
+
+function _activityDecisionSource(source: string | undefined): string | undefined {
+  return source === "user_allow" ? "user_approved" : source;
 }
 
 /** Flatten a tool_result SSE payload into a single display string.
@@ -1855,7 +1864,7 @@ function _applyChatEvent(event: ChatSSEEvent, requestSessionId: string, terminal
           status: "pending",
           call_id: sse.call_id,
           risk_level: sse.risk_level,
-          decision_source: sse.decision_source,
+          decision_source: _activityDecisionSource(sse.decision_source),
           startTime: Date.now(),
         };
 
@@ -2626,6 +2635,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       status: "pending",
       call_id: evt.call_id,
       risk_level: evt.risk_level,
+      ...(evt.decision_source ? { decision_source: _activityDecisionSource(evt.decision_source) } : {}),
       startTime: Date.now(),
     };
     const existing = evt.call_id
@@ -4916,7 +4926,6 @@ on('session_deleted', (payload) => {
 
 // 自动持久化 sessionMessages（debounce，避免 SSE 期间频繁写入）
 let _persistTimer: ReturnType<typeof setTimeout> | null = null;
-const _pendingShards: Map<string, Message[]> = new Map();
 const _localShardSaveFailureNotified = new Set<string>();
 
 function flushPendingShards() {

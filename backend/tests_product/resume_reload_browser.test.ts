@@ -40,7 +40,7 @@ describe("approved chat reload through the product client", () => {
     let status = "running";
     const resumeEvents = [
       { type: "approval_decision", call_id: callId, decision: "allow" },
-      { type: "tool_call", tool: "write_file", call_id: callId, args: calls[0].args, phase: "execution" },
+      { type: "tool_call", tool: "write_file", call_id: callId, args: calls[0].args, phase: "execution", decision_source: "user_allow" },
       { type: "tool_result", tool: "write_file", call_id: callId, success: true, result: { ok: true } },
       { type: "text", content: " Saved." },
       { type: "done", success: true, completed: true },
@@ -125,6 +125,15 @@ describe("approved chat reload through the product client", () => {
 
     expect(resumeBodies).toEqual([{ decision: "allow", call_id: callId, run_id: runId }]);
     expect(rows.size).toBe(2);
+    // Let the real 500 ms streaming shard debounce fire, then instantiate a
+    // second fresh page, as in the Chromium/FastAPI failure reproduction.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const writesAfterTerminal = writes.length;
+    vi.resetModules();
+    const reopened = (await import("../../frontend/src/stores/useChatStore")).useChatStore;
+    await reopened.getState().fetchMessages(sid);
+    expect(writes).toHaveLength(writesAfterTerminal);
+    expect(reopened.getState().messages.at(-1)?.activity?.status).toBe("done");
     expect(writes.filter((row) => row.role === "user")).toHaveLength(1);
     const terminalWrites = writes.filter((row) => row.content === "Awaiting approval. Saved.");
     expect(terminalWrites).toHaveLength(1);
@@ -132,7 +141,7 @@ describe("approved chat reload through the product client", () => {
     const activity = terminalWrites[0].activity as { status: string; steps: { type: string }[] };
     expect(activity.status).toBe("done");
     expect(activity.steps.filter((step) => step.type === "tool")).toEqual([
-      expect.objectContaining({ call_id: callId, status: "done" }),
+      expect.objectContaining({ call_id: callId, status: "done", decision_source: "user_approved" }),
     ]);
   });
 });
