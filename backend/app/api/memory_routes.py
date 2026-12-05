@@ -17,9 +17,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
+from app.api.compaction_archive import compaction_principal
 from app.api.dependencies import current_user
 from app.api.memory_epoch import MEMORY_CLEAR_EPOCH_KEY, stage_memory_clear_epoch
 from app.api.session_epoch import SESSION_DELETE_EPOCH_PREFIX
+from app.api.session_owner import require_session_owner_if_bound
 from app.db.database import get_db
 from app.db.memory_models import (
     DEFAULT_PRINCIPAL_ID,
@@ -383,6 +385,14 @@ def get_working_memory(
     The epochs are read from the request database and are required; a missing
     or unreadable epoch returns null rather than an old snapshot.
     """
+    if db.in_transaction() or db.get_bind().dialect.name != "sqlite":
+        return {"success": True, "data": {"snapshot": None}}
+    db.execute(text("BEGIN"))
+    try:
+        require_session_owner_if_bound(db, session_id, _user)
+    except PermissionError:
+        # Do not disclose even whether another owner's working state exists.
+        return {"success": True, "data": {"snapshot": None}}
     epochs = _epochs_from_db(db, session_id)
     if epochs is None:
         return {"success": True, "data": {"snapshot": None}}
@@ -394,6 +404,9 @@ def get_working_memory(
         )
     except MemoryValidationError:
         snapshot = None
+    if snapshot is not None and snapshot["principal_hash"]:
+        if snapshot["principal_hash"] != compaction_principal(_user):
+            snapshot = None
     return {
         "success": True,
         "data": {
