@@ -54,6 +54,26 @@ from src.agent.compact.writer_lifecycle import (
 
 logger = logging.getLogger(__name__)
 
+_AGENT_FIXED_WIRE_ATTR = "_hwrag_agent_fixed_wire_tokens"
+
+
+def estimate_agent_fixed_wire_tokens(system_prompt: str, tools: list) -> int:
+    """Estimate the fixed system/tools part without changing provider schemas."""
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+    from src.agent.request_budget import estimate_payload_tokens
+
+    functions = [convert_to_openai_tool(tool) for tool in tools]
+    return estimate_payload_tokens({
+        "tools": functions,
+        "messages": [{"role": "system", "content": system_prompt}],
+    })
+
+
+def get_agent_fixed_wire_tokens(agent: object) -> int:
+    value = getattr(agent, _AGENT_FIXED_WIRE_ATTR, 0)
+    return value if type(value) is int and value > 0 else 0
+
+
 # Stage 3 (Task 13): TokenCounterMiddleware now registered to create_agent
 # via middleware=(_TOKEN_MIDDLEWARE,). The active token counting path
 # remains context_guard.accumulate_tokens (called from sse_adapter
@@ -228,6 +248,16 @@ async def create_hardware_agent_from_config(config: AgentConfig) -> Any:
                 checkpointer=checkpointer,
                 interrupt_before=interrupt_before,
             )
+            try:
+                setattr(
+                    agent, _AGENT_FIXED_WIRE_ATTR,
+                    estimate_agent_fixed_wire_tokens(system_prompt, config.tools),
+                )
+            except Exception:
+                # A third-party schema may have opaque provider fields. This
+                # hint is for pre-send compaction only; the SDK wire guard
+                # remains authoritative, even when this hint is unavailable.
+                logger.debug("Fixed agent wire cost hint unavailable")
             try:
                 from src.agent.skill_proof import (
                     record_factory_system_prompt_after_create_agent_from_context,

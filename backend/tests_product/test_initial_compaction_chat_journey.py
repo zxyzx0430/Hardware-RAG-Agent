@@ -40,15 +40,21 @@ class _PausingModel(FakeMessagesListChatModel):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("skills_mode", ["off", "auto"])
-@pytest.mark.parametrize("restart_pause", [False, True])
+@pytest.mark.parametrize("skills_mode,restart_pause,wire_pressure", [
+    ("off", False, False), ("off", True, False),
+    ("auto", False, False), ("auto", True, False),
+    ("auto", False, True),
+])
 async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
-    context_archive_scope, monkeypatch, tmp_path, restart_pause, skills_mode,
+    context_archive_scope, monkeypatch, tmp_path, restart_pause, skills_mode, wire_pressure,
 ):
     earlier = [HumanMessage(content=f"Long turn {i}: " + ("board " * 800 if i < 4 else "short"))
                for i in range(15)]
+    if wire_pressure:
+        earlier = [HumanMessage(content=f"History fixture {i}. " + " history datum" * (131 if i < 12 else 161))
+                   for i in range(21)]
     owner, scope, ids = seed_v3_message_sources(context_archive_scope, monkeypatch, earlier)
-    model_name = "deepseek-chat"
+    model_name = "gpt-4o-mini" if wire_pressure else "deepseek-chat"
     payload = chat_routes.ChatRequest(
         messages=[{"role": "user", "content": "Continue from prior steps."}],
         history_mode="server", session_id=scope.session_id, use_agent=True, skills_mode=skills_mode,
@@ -76,8 +82,12 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
     db_path = tmp_path / "chat-checkpoints.sqlite"
     monkeypatch.setattr(agent_factory, "_SQLITE_CHECKPOINT_PATH", db_path)
     monkeypatch.setattr(chat_routes, "make_client", lambda **_: _SummaryClient())
-    budget = context_guard.resolve_context_budget(model_name, 32768, 1024)
-    monkeypatch.setattr(context_guard, "resolve_context_budget", lambda *_: replace(budget, token_limit=2200))
+    if wire_pressure:
+        budget = context_guard.resolve_context_budget(model_name, 65536)
+        monkeypatch.setattr(chat_routes, "_session_context_window", lambda *_: 65536)
+    else:
+        budget = context_guard.resolve_context_budget(model_name, 32768, 1024)
+        monkeypatch.setattr(context_guard, "resolve_context_budget", lambda *_: replace(budget, token_limit=2200))
     monkeypatch.setattr(chat_routes, "_ensure_external_tool_snapshot", lambda snapshot, *_: snapshot)
     async with AsyncSqliteSaver.from_conn_string(str(db_path)) as saver:
         await saver.setup()
@@ -103,6 +113,28 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
             interrupt_before=["tools"] if restart_pause else [],
         )
         agent_factory._register_factory_graph(graph, saver)
+        if wire_pressure:
+            from langchain_core.utils.function_calling import convert_to_openai_tool
+            from src.agent.prompts import append_skills_context, build_system_prompt
+            from src.agent.reasoning_chat import _guard_provider_payload
+            from src.agent.request_budget import estimated_messages_tokens
+            from src.agent.exceptions import ContextLimitError
+
+            full_tools = agent_factory.build_tools(
+                payload, skills_runtime=skill_runtime.SkillsRuntime("auto", ()),
+            )
+            tool_wire = [convert_to_openai_tool(tool) for tool in full_tools]
+            system = append_skills_context(build_system_prompt(), "auto", catalog=[], manual_skills=[])
+            fixed_cost = agent_factory.estimate_agent_fixed_wire_tokens(system, full_tools)
+            setattr(graph, agent_factory._AGENT_FIXED_WIRE_ATTR, fixed_cost)
+            assert 0 < budget.token_limit - fixed_cost < estimated_messages_tokens(earlier) < budget.token_limit
+            wire = {
+                "model": model_name, "tools": tool_wire,
+                "messages": [{"role": "system", "content": system},
+                             *chat_routes._langchain_messages_to_dicts(earlier)],
+            }
+            with pytest.raises(ContextLimitError):
+                _guard_provider_payload(wire, 65536)
         assert _mint_initial_publication(graph, create_agent, token_counter_middleware)
 
         async def build_agent(*_, **kw):
@@ -146,6 +178,12 @@ async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
         assert len(observed.values["messages"]) < len(earlier) + (4 if restart_pause else 2)
         assert observed.values["messages"][0].type == "system"
         assert "hwrag_context_checkpoint" in observed.values["messages"][0].additional_kwargs
+        if wire_pressure:
+            wire["messages"] = [{"role": "system", "content": system}, *(
+                {"role": "assistant" if message.type == "ai" else "system" if message.type == "system" else "user",
+                 "content": message.content} for message in observed.values["messages"][:-1]
+            )]
+            _guard_provider_payload(wire, 65536)
     projected = store.latest_snapshot(scope.session_id, memory_epoch="", delete_epoch=scope.session_epoch)
     assert projected is not None
     assert projected["principal_hash"] == scope.principal_hash

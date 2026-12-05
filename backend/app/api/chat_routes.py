@@ -1388,6 +1388,7 @@ async def _check_and_compact_history(
     source_message_ids_out: list[tuple[str | None, ...] | None] | None = None,
     verified_history: bool = False,
     publication_candidate_out: list[tuple[list, list]] | None = None,
+    fixed_wire_tokens: int = 0,
 ) -> AsyncIterator[str]:
     """Pre-send: compact history when it reaches the resolved input budget."""
     from src.agent.compact.autocompact import should_autocompact
@@ -1406,6 +1407,12 @@ async def _check_and_compact_history(
         )
     lc_messages = _dicts_to_langchain_messages(agent_input["messages"])
     threshold = context_budget.token_limit
+    # Use the real factory's unchanged system/tool schemas to start history
+    # compaction before the final SDK guard sees a body-plus-envelope overflow.
+    # If even the fixed envelope cannot fit, trimming history can't cure it;
+    # preserve ordinary archive processing and the final fail-closed check.
+    if type(fixed_wire_tokens) is int and 0 < fixed_wire_tokens < threshold:
+        threshold -= fixed_wire_tokens
     context_window = context_budget.effective_window
     if not should_autocompact(lc_messages, threshold):
         return
@@ -1630,7 +1637,12 @@ async def _run_agent_stream(
         compaction_source_message_ids = request_source_message_ids
         compaction_source_message_ids_out = [compaction_source_message_ids]
         publication_candidates: list[tuple[list, list]] = []
-        # Pre-send history check uses the same output/framing-adjusted budget as the stream guard.
+        from src.agent.agent_factory import get_agent_fixed_wire_tokens
+
+        fixed_wire_tokens = (
+            get_agent_fixed_wire_tokens(agent) if verified_history and snapshot.graph_config else 0
+        )
+        # Pre-send history check uses the stream budget less its known fixed envelope.
         with (
             bind_compaction_archive(snapshot.context_event_scope),
             _owner_history_scope(snapshot.context_event_scope, authenticated_user),
@@ -1655,6 +1667,7 @@ async def _run_agent_stream(
                 source_message_ids_out=compaction_source_message_ids_out,
                 verified_history=verified_history,
                 publication_candidate_out=publication_candidates if snapshot.graph_config else None,
+                fixed_wire_tokens=fixed_wire_tokens,
             ):
                 _require_request_snapshot_epochs_current(snapshot, payload.session_id)
                 yield sse
