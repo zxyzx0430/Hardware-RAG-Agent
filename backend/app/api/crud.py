@@ -357,8 +357,10 @@ def _ensure_owner_history_v2_ready(
     binding: SessionOwnerBinding,
     user: dict,
     message_count: int,
+    *,
+    bootstrap_empty: bool = True,
 ) -> bool:
-    """Initialize only an empty owner history; preserve populated legacy rows."""
+    """Initialize only an eligible empty owner history when requested."""
     try:
         archive_scope, idempotency_key = _owner_history_v2_bootstrap_identity(
             session_id, binding,
@@ -377,7 +379,7 @@ def _ensure_owner_history_v2_ready(
                     return True
                 if type(message_count) is not int or message_count < 0:
                     raise ValueError("Session message count is unavailable")
-                if message_count > 0:
+                if message_count > 0 or not bootstrap_empty:
                     return False
 
                 root = create_rolling_history_v2_root(
@@ -642,6 +644,8 @@ def get_session_history_mode(
     session_id: str,
     db: DBSession = Depends(get_db),
     user: dict = Depends(current_user_optional),
+    *,
+    bootstrap_empty: bool = True,
 ) -> dict:
     """Classify a session's history mode from one SQLite read snapshot."""
     try:
@@ -678,6 +682,7 @@ def get_session_history_mode(
         db.rollback()
         if not _ensure_owner_history_v2_ready(
             session_id, binding, user, message_count,
+            bootstrap_empty=bootstrap_empty,
         ):
             # Owner-verified legacy rows can still use server-side history and
             # graph-only compaction; their saves stay on the legacy endpoint.

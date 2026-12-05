@@ -145,12 +145,20 @@ def assemble_server_history(
                 # An already-answered or edited turn cannot be safely replayed
                 # from server history; retain the legacy path instead.
                 return None
+            # The durable user row replaces only the exact duplicate user
+            # message, not the adjacent quote context for the active turn.
+            # Transient quote text must never be attributed a durable source ID.
+            quotes = tuple(turn_messages[:-1])
             messages = tuple({"role": row[0], "content": row[1]} for row in history)
+            ids: tuple[str | None, ...] = tuple(row[2] for row in history)
+            if quotes:
+                messages = messages[:-1] + quotes + messages[-1:]
+                ids = ids[:-1] + (None,) * len(quotes) + ids[-1:]
             return AssembledRequestHistory(
                 messages=messages,
-                source_message_ids=tuple(row[2] for row in history),
+                source_message_ids=ids,
                 persisted_count=len(history),
-                transient_start=len(history),
+                transient_start=len(history) - 1 if quotes else len(history),
             )
 
     messages = tuple({"role": row[0], "content": row[1]} for row in history)

@@ -565,9 +565,12 @@ export async function getSessionLifecycle(sessionId: string): Promise<BackendSes
  * Classify the session history mode from the backend's current snapshot.
  * This is not authorization; page and write routes validate incarnation independently.
  */
-export async function getSessionHistoryMode(sessionId: string): Promise<SessionHistoryMode> {
+export async function getSessionHistoryMode(
+  sessionId: string, options?: { bootstrapEmpty?: boolean },
+): Promise<SessionHistoryMode> {
   assertSessionId(sessionId);
-  const raw = await apiGet<unknown>(`sessions/${encodeURIComponent(sessionId)}/history-mode`);
+  const query = options?.bootstrapEmpty === false ? "?bootstrap_empty=false" : "";
+  const raw = await apiGet<unknown>(`sessions/${encodeURIComponent(sessionId)}/history-mode${query}`);
   if (!isRecord(raw) || raw.session_id !== sessionId) {
     invalidResponse("会话 history-mode 响应的 session_id 与请求不匹配");
   }

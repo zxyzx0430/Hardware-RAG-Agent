@@ -54,7 +54,11 @@ import type { Plan } from "../types/plan";
 import type { ChangeSet, ChangeSetsResponse, WorkspaceContext } from "../types/change";
 import type { SSEEventMeta } from "../api/client";
 import { loadFromStorage, saveToStorage, saveSessionMessages as writeSessionMessages, loadSessionMessages, removeSessionMessages, migrateMessagesToShards } from "../utils/persistence";
-import { getSessionHistoryMode } from "../utils/rollingHistoryClient";
+import { appendMessageV1, getSessionHistoryMode } from "../utils/rollingHistoryClient";
+import {
+  readVersionedChatWrite, writeVersionedChatWrite, removeVersionedChatWrite,
+  type VersionedChatWrite,
+} from "../utils/versionedChatWrite";
 import { normalizeTodos } from "../utils/planTodo";
 import { fetchSessionTodos as fetchSessionTodosApi, clearSessionTodos as clearSessionTodosApi } from "../api/todo";
 import { approveSessionPlan, fetchLatestPlan, rejectSessionPlan, setAgentPlanMode } from "../api/plan";
@@ -64,6 +68,7 @@ import {
   clearActiveRun,
   fetchActiveRun,
   fetchRunState,
+  flushRunRecords,
   getActiveRun,
   isTerminalRunStatus,
   loadRunRecords,
@@ -82,7 +87,7 @@ import { post, on } from "../utils/broadcast";
 import { reasoningModesFor, type ReasoningMode } from "../types/reasoning";
 import { useAppStore } from "./useAppStore";
 import { useSessionStore, CONTEXT_WINDOW_256K } from "./useSessionStore";
-import { apiSSE, apiPost, apiGet, apiDelete } from "../api/client";
+import { apiSSE, apiPost, apiGet, apiDelete, getSessionToken } from "../api/client";
 import { useSettingsStore } from "./useSettingsStore";
 import { useLogStore } from "./useLogStore";
 import { useToastStore } from "./useToastStore";
@@ -309,6 +314,7 @@ interface ChatState {
   /** 删除会话时清理对应来源查看器状态 */
   cleanupSessionSourceState: (sessionId: string) => void;
 
+  enableVersionedHistory: (sessionId: string) => Promise<boolean>;
   sendMessage: (
     content: string,
     attachments?: Attachment[],
@@ -515,6 +521,7 @@ function _kbScopeIssueMessage(issue: KbScopeIssue): string {
 
 const PENDING_SAVE_PREFIX = "hwrag_pending_save_";
 const LOCAL_PENDING_SAVE_FIELD = "__hwrag_pending_save";
+const _versionedSendPreparation = new Set<string>();
 const _messageSaveQueues = new Map<string, Promise<void>>();
 const _localMessageSnapshotFailures = new Set<string>();
 const _pendingShards = new Map<string, Message[]>();
@@ -866,7 +873,73 @@ function _matchesBackendMessage(local: Message, backend: BackendMessage): boolea
     && JSON.stringify(local.activity || null) === JSON.stringify(backend.activity || null);
 }
 
+function _hasBrowserSession(): boolean {
+  try {
+    return Boolean(getSessionToken());
+  } catch {
+    return false;
+  }
+}
+
+async function _refreshVersionedMode(sessionId: string): Promise<VersionedChatWrite | undefined> {
+  const pinned = readVersionedChatWrite(sessionId);
+  if (!pinned && !_hasBrowserSession()) return undefined;
+  const mode = await getSessionHistoryMode(sessionId, { bootstrapEmpty: false });
+  if (pinned && (mode.mode !== "owner_v1" || pinned.incarnation !== mode.incarnation_id)) {
+    throw new Error("会话生命周期已变化，未向其他会话写入消息");
+  }
+  if (mode.mode !== "owner_v1") return undefined;
+  const state = pinned ?? { incarnation: mode.incarnation_id };
+  if (!pinned) writeVersionedChatWrite(sessionId, state);
+  return state;
+}
+
+async function _appendVersionedMessage(
+  sessionId: string, incarnation: string, message: Message,
+): Promise<void> {
+  if (message.role !== "user" && message.role !== "assistant") throw new Error("无效的会话消息角色");
+  await appendMessageV1(sessionId, {
+    id: message.id,
+    expected_incarnation_id: incarnation,
+    role: message.role,
+    content: serializeMessageContent(message.content),
+    sources: message.sources || [],
+    tool_calls: [],
+    activity: message.activity || null,
+  });
+  _rememberMessageSaveConfirmed(sessionId, message);
+}
+
+function _versionedAssistantCanAppend(sessionId: string, message: Message): boolean {
+  const versioned = readVersionedChatWrite(sessionId);
+  if (!versioned) return true;
+  const turn = versioned.turn;
+  return message.role === "assistant" && turn?.state === "terminal" && turn.assistantId === message.id;
+}
+
+function _settleVersionedTurn(
+  sessionId: string, outcome: ChatTerminalState["outcome"] | ResumeTerminalState["outcome"],
+): boolean {
+  const versioned = readVersionedChatWrite(sessionId);
+  if (!versioned) return true;
+  const turn = versioned.turn;
+  if (turn?.state !== "active" || !turn.runId) return false;
+  // A pause, disconnect, or local stop is not an immutable assistant answer.
+  if (outcome !== "success") return false;
+  const state = useChatStore.getState();
+  const msgs = state.sessionMessages[sessionId] || [];
+  const assistant = msgs.at(-1);
+  if (assistant?.id !== turn.assistantId || assistant.role !== "assistant") return false;
+  _markLocalPendingSaveIds(sessionId, [assistant.id]);
+  _rememberPendingSaveIds(sessionId, [assistant.id]);
+  if (!writeVersionedChatWrite(sessionId, { ...versioned, turn: { ...turn, state: "terminal" } })) {
+    useToastStore.getState().showError("本地恢复信息保存失败，请留在当前页面重试保存。");
+  }
+  return true;
+}
+
 async function _postMessagesWithSessionRecovery(sessionId: string, messages: Message[]): Promise<void> {
+  const versioned = readVersionedChatWrite(sessionId);
   const postMessages = async () => {
     for (const message of messages) {
       // A prior queued save may have confirmed this exact snapshot while this
@@ -881,8 +954,15 @@ async function _postMessagesWithSessionRecovery(sessionId: string, messages: Mes
         }
         continue;
       }
-      await apiPost(`sessions/${sessionId}/messages`, _messageSavePayload(message));
-      _rememberMessageSaveConfirmed(sessionId, message);
+      if (versioned) {
+        if (!_versionedAssistantCanAppend(sessionId, message)) {
+          throw new Error("只有确认终态的助手消息可追加到版本化历史");
+        }
+        await _appendVersionedMessage(sessionId, versioned.incarnation, message);
+      } else {
+        await apiPost(`sessions/${sessionId}/messages`, _messageSavePayload(message));
+        _rememberMessageSaveConfirmed(sessionId, message);
+      }
       if (
         _isMessageSaveSnapshotCurrent(sessionId, [message])
         && _clearLocalPendingSaveIds(sessionId, [message.id])
@@ -897,7 +977,7 @@ async function _postMessagesWithSessionRecovery(sessionId: string, messages: Mes
       await postMessages();
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      if (!errMsg.includes("404") && !errMsg.includes("NOT_FOUND")) throw err;
+      if (versioned || (!errMsg.includes("404") && !errMsg.includes("NOT_FOUND"))) throw err;
 
       const session = useSessionStore.getState().sessions.find((item) => item.id === sessionId);
       await apiPost("sessions", {
@@ -1254,6 +1334,10 @@ function _beginActiveRun(
   if (!sessionId || !runId) return null;
   const existing = useChatStore.getState().activeRuns[sessionId] ?? getActiveRun(sessionId);
   const record = existing?.runId === runId ? existing : startActiveRun(sessionId, runId, status);
+  const write = readVersionedChatWrite(sessionId);
+  if (write?.turn?.state === "active" && !write.turn.runId) {
+    writeVersionedChatWrite(sessionId, { ...write, turn: { ...write.turn, runId } });
+  }
   useChatStore.setState((state) => {
     const runRecoveryNoticeBySession = { ...state.runRecoveryNoticeBySession };
     delete runRecoveryNoticeBySession[sessionId];
@@ -1868,8 +1952,16 @@ function _applyChatEvent(event: ChatSSEEvent, requestSessionId: string, terminal
           startTime: Date.now(),
         };
 
+        const appendOrUpdate = (steps: ActivityStep[]) => {
+          const duplicate = sse.call_id ? steps.findIndex((step) => step.call_id === sse.call_id) : -1;
+          if (duplicate < 0) return [...steps, newStep];
+          const previous = steps[duplicate];
+          return steps.map((step, index) => index === duplicate
+            ? { ...previous, ...newStep, id: previous.id, status: previous.status, startTime: previous.startTime }
+            : step);
+        };
         if (isActive) {
-          return { streamingSteps: [...stepsBeforeTool, newStep] };
+          return { streamingSteps: appendOrUpdate(stepsBeforeTool) };
         } else {
           const msgs = [...currentMsgs];
           const last = msgs[msgs.length - 1];
@@ -1880,7 +1972,7 @@ function _applyChatEvent(event: ChatSSEEvent, requestSessionId: string, terminal
             if (lastExisting && lastExisting.type === "thinking" && lastExisting.source === "rag" && lastExisting.status !== "done") {
               stepsToUpdate[stepsToUpdate.length - 1] = { ...lastExisting, content: "检索完成", status: "done" };
             }
-            msgs[msgs.length - 1] = { ...last, activity: { durationMs: 0, steps: [...stepsToUpdate, newStep], status: "running" } };
+            msgs[msgs.length - 1] = { ...last, activity: { durationMs: 0, steps: appendOrUpdate(stepsToUpdate), status: "running" } };
           }
           const newSM = { ...s.sessionMessages, [sid]: msgs };
           saveSessionMessages(sid, msgs);
@@ -2263,6 +2355,8 @@ function _finalizeChatStream(sessionId: string, terminal: ChatTerminalState, sta
     );
   }
 
+  // A versioned turn writes an immutable assistant only at confirmed success.
+  if (!_settleVersionedTurn(sessionId, terminal.outcome)) return;
   // 会话元数据仅在 persistLastTurn 确认 CRUD 写入成功后更新。
   void useChatStore.getState().persistLastTurn(sessionId).then((saved) => {
     // 多 tab 同步：通知其他 tab 此会话消息已变化
@@ -2451,6 +2545,7 @@ export const useChatStore = create<ChatState>((set, get) => {
   }
 
   function _markResumeAssistantPending(sessionId: string): void {
+    if (readVersionedChatWrite(sessionId)) return; // Partial output lives in the run journal.
     const state = get();
     const messages = state.activeSessionId === sessionId
       ? state.messages
@@ -2475,7 +2570,20 @@ export const useChatStore = create<ChatState>((set, get) => {
     sendContent: string,
     attachments?: Attachment[]
   ): Promise<void> {
-    const currentMsgs = get().messages;
+    try {
+      const write = readVersionedChatWrite(sessionId) || (
+        _hasBrowserSession() ? await _refreshVersionedMode(sessionId) : undefined
+      );
+      if (write) {
+        useToastStore.getState().showWarning("版本化会话不会覆盖旧消息。请从原消息新建分支，或发一条更正。");
+        return;
+      }
+    } catch {
+      useToastStore.getState().showWarning("无法确认会话历史版本，未修改消息。");
+      return;
+    }
+    const currentMsgs = get().activeSessionId === sessionId ? get().messages : [];
+    if (currentMsgs.length === 0) return;
     const truncated = currentMsgs.slice(0, truncatedCount);
     const removed = currentMsgs.slice(truncatedCount);
     set((s) => syncToSession({ ...s, messages: truncated }));
@@ -2765,9 +2873,11 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     // The resume stream has reached a terminal event. Save the completed
     // user/assistant pair through the same idempotent path as ordinary chat.
-    void get().persistLastTurn(sid).then((saved) => {
-      if (saved) post("messages_changed", sid);
-    });
+    if (_settleVersionedTurn(sid, outcome)) {
+      void get().persistLastTurn(sid).then((saved) => {
+        if (saved) post("messages_changed", sid);
+      });
+    }
 
     // Recovery: a paused run stays resumable; terminal outcomes release the run.
     const record = get().activeRuns[sid] ?? getActiveRun(sid);
@@ -2882,7 +2992,10 @@ export const useChatStore = create<ChatState>((set, get) => {
       // back to the locally tracked run id.
       const activeRun = await fetchActiveRun(sessionId);
       const activeRunId = runStateRunId(activeRun);
-      const runId = activeRunId ?? localRecord?.runId;
+      const write = readVersionedChatWrite(sessionId);
+      const pendingWrite = write?.turn?.state === "active" ? write.turn : undefined;
+      if (pendingWrite && !pendingWrite.runId) return;
+      const runId = pendingWrite?.runId ?? activeRunId ?? localRecord?.runId;
       if (!runId) {
         _runStateBySession.delete(sessionId);
         // A resume request may have been accepted while the backend still has
@@ -2902,8 +3015,8 @@ export const useChatStore = create<ChatState>((set, get) => {
         return;
       }
       const localMatches = localRecord?.runId === runId;
-      let runState = activeRun;
-      if (!runState && localMatches) {
+      let runState = activeRunId === runId ? activeRun : null;
+      if (!runState && (localMatches || pendingWrite?.runId === runId)) {
         runState = await fetchRunState(runId);
       }
       const status = runState?.status ?? (localMatches ? localRecord?.status ?? "running" : "running");
@@ -2926,7 +3039,18 @@ export const useChatStore = create<ChatState>((set, get) => {
         _applyRunStateToView(sessionId, mergedState, "restoring");
       }
 
-      if (isTerminalRunStatus(status)) {
+      const messagesForWrite = get().sessionMessages[sessionId] || [];
+      const rebuildFromJournal = Boolean(
+        pendingWrite?.runId === runId && runState?.last_event_seq
+        && (status === "completed" || status === "awaiting_confirmation" || status === "running")
+        && messagesForWrite.at(-1)?.id === pendingWrite.assistantId,
+      );
+      if (isTerminalRunStatus(status) && !rebuildFromJournal) {
+        if (pendingWrite?.runId === runId && (status === "failed" || status === "cancelled") && write) {
+          // Only the authoritative server status can release a failed turn;
+          // its partial assistant never becomes an immutable history row.
+          writeVersionedChatWrite(sessionId, { incarnation: write.incarnation });
+        }
         // The run finished while this page was away; the fetched messages are
         // authoritative and there is nothing left to stream.
         const alreadyReloaded = _terminalRunIds.has(runId);
@@ -2939,7 +3063,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         return;
       }
 
-      if (status === "awaiting_confirmation") {
+      if (status === "awaiting_confirmation" && !rebuildFromJournal) {
         // Rebuild the HITL card from persisted approvals; never invent one.
         const calls = pendingApprovalsToCalls(runState?.pending_approvals);
         if (calls.length > 0) {
@@ -2972,6 +3096,19 @@ export const useChatStore = create<ChatState>((set, get) => {
         _applyRunStateToView(sessionId, mergedState, "terminal");
       }
 
+      // Rebuild an uncommitted assistant from its durable event journal rather
+      // than trusting a debounced browser buffer to match a separately saved
+      // sequence cursor. The owner-bound user row stays untouched.
+      if (rebuildFromJournal) {
+        const reset = messagesForWrite.map((message) => message.id === pendingWrite?.assistantId
+          ? { id: message.id, role: "assistant" as const, content: "", timestamp: message.timestamp }
+          : message);
+        set((state) => ({
+          sessionMessages: { ...state.sessionMessages, [sessionId]: reset },
+          ...(state.activeSessionId === sessionId ? { messages: reset } : {}),
+          ...(state.pendingConfirm?.sessionId === sessionId ? { pendingConfirm: null } : {}),
+        }));
+      }
       const msgs = get().sessionMessages[sessionId]
         ?? (get().activeSessionId === sessionId ? get().messages : []);
       const lastAssistant = [...msgs].reverse().find((message) => message.role === "assistant");
@@ -2990,10 +3127,10 @@ export const useChatStore = create<ChatState>((set, get) => {
       // rebuilding from 0 would duplicate text. No local record + no visible
       // content replays from the beginning so the answer can be rebuilt.
       const serverSeq = runState?.last_event_seq ?? 0;
-      const afterSeq = localMatches
+      const afterSeq = rebuildFromJournal ? 0 : localMatches
         ? localRecord?.lastEventSeq ?? 0
         : (restoredContent.trim() ? serverSeq : 0);
-      if (!localMatches) {
+      if (!localMatches || rebuildFromJournal) {
         const adopted = startActiveRun(sessionId, runId, status);
         const synced = afterSeq > 0 ? updateRunSeq(sessionId, runId, afterSeq) ?? adopted : adopted;
         _syncActiveRunState(synced, sessionId);
@@ -3021,23 +3158,39 @@ export const useChatStore = create<ChatState>((set, get) => {
       });
 
       const terminal: ChatTerminalState = { outcome: "running", errorMessage: "回答未能完成", finalized: false };
+      const ignorePauseDoneThrough = rebuildFromJournal
+        ? serverSeq - (status === "awaiting_confirmation" ? 1 : 0)
+        : undefined;
       void apiSSE(`runs/${encodeURIComponent(runId)}/events`, undefined, {
         onEvent: (event, meta) => {
           const evt = event as ChatSSEEvent;
           if (!_trackChatRunEvent(sessionId, evt, meta, (trackedRunId, after) => {
             _replayRunEvents(sessionId, trackedRunId, after, "chat");
           })) return;
+          if (rebuildFromJournal && meta?.seq !== undefined) {
+            if (evt.type === "tool_confirm_required" && meta.seq <= serverSeq) return;
+            if (evt.type === "done" && evt.awaiting_confirmation
+                && meta.seq <= (ignorePauseDoneThrough ?? -1)) return;
+          }
           if (evt.type === "tool_confirm_required") {
             _markRunStatus(sessionId, runId, "awaiting_confirmation");
           }
           _applyChatEvent(evt, sessionId, terminal);
         },
-        onDone: () => _finalizeChatStream(sessionId, terminal, Date.now()),
+        onDone: () => {
+          if (rebuildFromJournal && status === "awaiting_confirmation"
+              && terminal.outcome === "awaiting_confirmation") {
+            const calls = pendingApprovalsToCalls(runState?.pending_approvals);
+            if (calls.length > 0) set({ pendingConfirm: { calls, count: calls.length, sessionId } });
+          }
+          _finalizeChatStream(sessionId, terminal, Date.now());
+        },
         onError: (err) => _failChatStream(sessionId, terminal, err),
       }, controller, {
         method: "GET",
         after: afterSeq,
         reconnect: { maxAttempts: 5 },
+        ignorePauseDoneThrough,
       });
     } finally {
       _runReattachInFlight.delete(sessionId);
@@ -3729,6 +3882,20 @@ export const useChatStore = create<ChatState>((set, get) => {
         return;
       }
 
+      // Verify the write path before reconciling any local-only rows. A
+      // classified owner history must never fall back to mutable CRUD.
+      let versioned = await _refreshVersionedMode(sessionId);
+      if (versioned?.turn?.state === "active"
+          && backendMessages.some((message) => message.id === versioned?.turn?.assistantId)) {
+        // Another tab completed this exact stable assistant ID. Keep the
+        // immutable server row instead of rebuilding a fresh snapshot.
+        versioned = { incarnation: versioned.incarnation };
+        writeVersionedChatWrite(sessionId, versioned);
+      }
+      const latest = get();
+      if (latest.isStreaming && latest.streamingSessionId === sessionId
+          && (latest.currentSseRequest !== null || latest.backgroundSseRequests.has(sessionId))) return;
+      const activeAssistantId = versioned?.turn?.state === "active" ? versioned.turn.assistantId : undefined;
       // The local shard is the recovery copy. Retry messages marked before an
       // interrupted write, plus any local IDs missing from the backend. Stable
       // IDs make this safe even if the previous request committed but lost its reply.
@@ -3748,6 +3915,7 @@ export const useChatStore = create<ChatState>((set, get) => {
           matchedBackendIds.add(localMessage.id);
           return;
         }
+        if (versioned) return; // Immutable rows are matched by ID only.
         if (rolesRemainAligned) {
           const positional = backendMessages[index];
           if (!positional || matchedBackendIds.has(positional.id)) return;
@@ -3777,6 +3945,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         }
       });
       const recoveryMessages = localMessages.filter((message) => {
+        if (versioned && !_versionedAssistantCanAppend(sessionId, message)) return false;
         const backendMessage = backendById.get(message.id);
         const pendingWriteIsConfirmed = pendingIds.has(message.id)
           && ((backendMessage !== undefined && _matchesBackendMessage(message, backendMessage))
@@ -3855,7 +4024,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       for (const id of _localPendingSaveIds(get().sessionMessages[sessionId] || cached)) {
         remainingPending.add(id);
       }
-      if (remainingPending.size > 0) {
+      if (remainingPending.size > 0 || activeAssistantId) {
         // Keep the local version of unsaved messages, including one that shares
         // an ID with an older partially saved Agent answer. Legacy messages
         // already matched by role/content are represented by their backend IDs.
@@ -3863,12 +4032,24 @@ export const useChatStore = create<ChatState>((set, get) => {
         for (const message of get().sessionMessages[sessionId] || cached) {
           if (
             remainingPending.has(message.id)
-            || (!merged.has(message.id) && !legacyMatchedLocalIds.has(message.id))
+            || (message.id === activeAssistantId && !merged.has(message.id))
+            || (!versioned && !merged.has(message.id) && !legacyMatchedLocalIds.has(message.id))
           ) {
             merged.set(message.id, message);
           }
         }
+        if (activeAssistantId && !merged.has(activeAssistantId)
+            && msgs.at(-1)?.id === versioned?.turn?.userId) {
+          merged.set(activeAssistantId, {
+            id: activeAssistantId, role: "assistant", content: "", timestamp: Date.now(),
+          });
+        }
         msgs = [...merged.values()];
+      }
+      if (versioned?.turn?.state === "terminal"
+          && backendMessages.some((message) => message.id === versioned.turn?.assistantId)
+          && !remainingPending.has(versioned.turn.assistantId)) {
+        writeVersionedChatWrite(sessionId, { incarnation: versioned.incarnation });
       }
 
       if (remainingPending.size === 0) updatePendingSaveStatus(sessionId);
@@ -3912,7 +4093,12 @@ export const useChatStore = create<ChatState>((set, get) => {
     if (!sessionId) return false;
     const msgs = get().sessionMessages[sessionId] || [];
     if (msgs.length < 2) return false;
-    const lastTwo = msgs.slice(-2);
+    const versioned = readVersionedChatWrite(sessionId);
+    if (versioned?.turn?.state !== "terminal" && versioned) return false;
+    const lastTwo = versioned
+      ? msgs.filter((message) => _versionedAssistantCanAppend(sessionId, message))
+      : msgs.slice(-2);
+    if (lastTwo.length === 0) return false;
     const messagesToSave = lastTwo.filter((message) => !_isMessageSaveConfirmed(sessionId, message));
     if (messagesToSave.length === 0) {
       const snapshotIsCurrent = _isMessageSaveSnapshotCurrent(sessionId, lastTwo);
@@ -3936,6 +4122,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         remainingPendingIds.has(id) || remainingLocalPendingIds.has(id)
       );
       const saved = snapshotIsCurrent && localSnapshotPersisted && !lastTwoRemainPending;
+      if (saved && versioned) writeVersionedChatWrite(sessionId, { incarnation: versioned.incarnation });
       if (saved) _reconcilePendingSaveMarkers(sessionId, lastTwoIds);
       const pendingAfterSave = new Set(_loadPendingSaveIds(sessionId));
       const localPendingAfterSave = new Set(_localPendingSaveIds(get().sessionMessages[sessionId] || []));
@@ -3968,6 +4155,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         remainingPendingIds.has(message.id) || remainingLocalPendingIds.has(message.id)
       );
       const saved = snapshotIsCurrent && localSnapshotPersisted && lastTwoAreConfirmed && !lastTwoRemainPending;
+      if (saved && versioned) writeVersionedChatWrite(sessionId, { incarnation: versioned.incarnation });
       if (saved) _reconcilePendingSaveMarkers(sessionId, lastTwo.map((message) => message.id));
       const pendingAfterSave = new Set(_loadPendingSaveIds(sessionId));
       const localPendingAfterSave = new Set(_localPendingSaveIds(get().sessionMessages[sessionId] || []));
@@ -4195,6 +4383,22 @@ export const useChatStore = create<ChatState>((set, get) => {
     void get().fetchMessages(id);
   },
 
+  enableVersionedHistory: async (sessionId) => {
+    try {
+      const mode = await getSessionHistoryMode(sessionId);
+      if (mode.mode !== "owner_v1") throw new Error("需要登录并创建空会话");
+      const existing = readVersionedChatWrite(sessionId);
+      if (existing && existing.incarnation !== mode.incarnation_id) throw new Error("会话生命周期已变化");
+      if (!existing && !writeVersionedChatWrite(sessionId, { incarnation: mode.incarnation_id })) {
+        throw new Error("浏览器恢复存储不可用");
+      }
+      return true;
+    } catch {
+      useToastStore.getState().showWarning("未能启用版本化历史。请检查登录状态并使用全新空会话。");
+      return false;
+    }
+  },
+
   sendMessage: async (content, attachments, quoted, skills, options) => {
     const turnStartedAt = Date.now();
     const initialState = get();
@@ -4280,10 +4484,35 @@ export const useChatStore = create<ChatState>((set, get) => {
     console.info('[ChatStore] sendMessage session=%s prompt_len=%d', activeSessionId, content.length);
     getLog()("info", "chat", `发送消息: ${content.slice(0, 50) || "(仅附件)"}... attachments=${attachments?.length ?? 0} images=${imgCount}`);
 
+    let preparedSid = "";
     try {
+    const checkVersioned = Boolean(readVersionedChatWrite(activeSessionId) || _hasBrowserSession());
+    if (checkVersioned) {
+      if (_versionedSendPreparation.has(activeSessionId)) return;
+      preparedSid = activeSessionId;
+      _versionedSendPreparation.add(activeSessionId);
+    }
+    let versioned: VersionedChatWrite | undefined;
+    try {
+      if (checkVersioned) versioned = await _refreshVersionedMode(activeSessionId);
+    } catch {
+      get().setDraft(activeSessionId, content);
+      useToastStore.getState().showWarning("无法核验会话历史版本，未发送本次提问。");
+      return;
+    }
+    if (versioned && (attachments?.length ?? 0) > 0) {
+      get().setDraft(activeSessionId, content);
+      useToastStore.getState().showWarning("这个版本化会话暂不接收附件。请用普通新对话发送，当前输入仍保留。");
+      return;
+    }
+    if (versioned?.turn && versioned.turn.state !== "preparing") {
+      get().setDraft(activeSessionId, content);
+      useToastStore.getState().showWarning("上一轮正在运行或尚未确认保存，请先恢复上一轮。");
+      return;
+    }
     const hasPagedHistory = Boolean(get().pagedHistoryBySession[activeSessionId]);
-    let serverHistory = false;
-    if (hasPagedHistory) {
+    let serverHistory = Boolean(versioned);
+    if (hasPagedHistory && !versioned) {
       const historyMode = await getSessionHistoryMode(activeSessionId).catch(() => null);
       if (historyMode === null) {
         get().setDraft(activeSessionId, content);
@@ -4298,6 +4527,12 @@ export const useChatStore = create<ChatState>((set, get) => {
         useToastStore.getState().showWarning(historyBlockReason);
         return;
       }
+    }
+
+    if (versioned && _knownHistorySendBlockReason(get(), activeSessionId, quoted, true)) {
+      get().setDraft(activeSessionId, content);
+      useToastStore.getState().showWarning("会话仍在加载或已切换，未发送本次提问。");
+      return;
     }
 
     // 编码图片附件为 base64 ContentPart
@@ -4327,12 +4562,37 @@ export const useChatStore = create<ChatState>((set, get) => {
       // 本地显示也用 ContentPart[]，让 MarkdownRenderer 正确渲染图片
       messageContent = parts;
     }
-    const userMsg: Message = { id: crypto.randomUUID(), role: "user", content: messageContent, timestamp: Date.now() };
-    const assistantMsg: Message = { id: crypto.randomUUID(), role: "assistant", content: "", timestamp: Date.now() };
-    const nextMessages = trimMessages([...messages, userMsg, assistantMsg]);
+    const previousTurn = versioned?.turn;
+    const userMsg: Message = { id: previousTurn?.userId || crypto.randomUUID(), role: "user", content: messageContent, timestamp: Date.now() };
+    const assistantMsg: Message = { id: previousTurn?.assistantId || crypto.randomUUID(), role: "assistant", content: "", timestamp: Date.now() };
+    const nextMessages = trimMessages([
+      ...messages.filter((message) => !previousTurn || message.id !== previousTurn.userId && message.id !== previousTurn.assistantId),
+      userMsg, assistantMsg,
+    ]);
 
-    // 立即同步到 sessionMessages
-    saveSessionMessages(activeSessionId, nextMessages);
+    if (versioned) {
+      const preparing = { userId: userMsg.id, assistantId: assistantMsg.id, state: "preparing" } as const;
+      try {
+        if (!writeVersionedChatWrite(activeSessionId, { ...versioned, turn: preparing })) {
+          throw new Error("本地恢复存储不可用");
+        }
+        // No chat POST is sent until this immutable owner-scoped write is
+        // acknowledged. A retry reuses the same ID; changed content conflicts.
+        await _appendVersionedMessage(activeSessionId, versioned.incarnation, userMsg);
+        if (get().activeSessionId !== activeSessionId) throw new Error("会话已切换");
+        if (!saveSessionMessages(activeSessionId, nextMessages)
+            || !writeVersionedChatWrite(activeSessionId, {
+              ...versioned, turn: { ...preparing, state: "active" },
+            })) throw new Error("无法保存本地恢复信息");
+      } catch {
+        get().setDraft(activeSessionId, content);
+        useToastStore.getState().showWarning("没有发起模型运行。请在原会话用相同文本重试保存。");
+        return;
+      }
+    } else {
+      // 立即同步到 sessionMessages
+      saveSessionMessages(activeSessionId, nextMessages);
+    }
 
     const currentSession = useSessionStore.getState().sessions.find((s) => s.id === activeSessionId);
     const model = currentSession?.model || useSettingsStore.getState().chatModel;
@@ -4390,7 +4650,9 @@ export const useChatStore = create<ChatState>((set, get) => {
     const planMode = get().planMode;
     getLog()("info", "chat", `model=${model} topK=${topK} maxTokens=${maxTokens} threshold=${relevanceThreshold} sessionId=${activeSessionId} systemPrompt="${systemPrompt?.slice(0, 50)}..."`);
     const history = messages.map((m) => ({ role: m.role, content: m.content, message_id: m.id }));
-    const newMsg = { role: "user" as const, content: apiContent };
+    const newMsg = {
+      role: "user" as const, content: apiContent, ...(versioned ? { message_id: userMsg.id } : {}),
+    };
     // Owner-bound sessions can send only the active turn; the server loads the
     // persisted history and compacts it without a client-side message cap.
     // 若有引用回复，在被引用消息后插入一条 system 上下文，让 LLM 知道用户引用了之前的对话
@@ -4527,6 +4789,8 @@ export const useChatStore = create<ChatState>((set, get) => {
           detail: "",
         }),
       }));
+    } finally {
+      if (preparedSid) _versionedSendPreparation.delete(preparedSid);
     }
   },
 
@@ -4615,7 +4879,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
 
     // 流式停止（用户主动或错误）：将最后一轮 user+assistant 消息持久化到后端
-    if (sidToPersist) {
+    if (sidToPersist && !readVersionedChatWrite(sidToPersist)) {
       void get().persistLastTurn(sidToPersist).then((saved) => {
         // 多 tab 同步：通知其他 tab 此会话消息已变化
         if (saved) post('messages_changed', sidToPersist);
@@ -4898,6 +5162,8 @@ export const useChatStore = create<ChatState>((set, get) => {
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", () => {
     const { currentSseRequest, backgroundSseRequests } = useChatStore.getState();
+    flushPendingShards();
+    flushRunRecords();
     currentSseRequest?.abort();
     backgroundSseRequests.forEach((c) => c.abort());
   });
@@ -4915,6 +5181,7 @@ on('messages_changed', (payload) => {
 
 on('session_deleted', (payload) => {
   if (!payload) return;
+  removeVersionedChatWrite(payload);
   const { activeSessionId, setActiveSession } = useChatStore.getState();
   if (payload !== activeSessionId) return;
   // 列表异步重载可能未完成，过滤掉被删除的会话避免切到已删除项

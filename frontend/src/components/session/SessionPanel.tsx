@@ -3,6 +3,7 @@ import { useSessionStore, getSessionGroup, formatCreateDate } from "../../stores
 import { useAppStore } from "../../stores/useAppStore";
 import { useChatStore } from "../../stores/useChatStore";
 import { useModalStore } from "../../stores/useModalStore";
+import { useToastStore } from "../../stores/useToastStore";
 import { ContextMenu } from "../shared/ContextMenu";
 import type { MenuItem } from "../shared/ContextMenu";
 import { useI18n } from "../../i18n";
@@ -22,7 +23,7 @@ interface ContextMenuState {
 }
 
 export function SessionPanel() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const {
     sessions, activeProject, searchQuery,
     setActiveProject, setSearchQuery, newSession,
@@ -31,7 +32,9 @@ export function SessionPanel() {
     initSessions, creatingSession,
   } = useSessionStore();
   const { sessionGroupsCollapsed, toggleSessionGroupCollapsed } = useAppStore();
-  const { activeSessionId, setActiveSession } = useChatStore();
+  const { activeSessionId, setActiveSession, enableVersionedHistory } = useChatStore();
+  const [creatingVersioned, setCreatingVersioned] = useState(false);
+  const versionedLabel = lang === "en" ? "Versioned chat" : "版本化对话";
   const { confirmDialog, promptDialog } = useModalStore();
 
   // 组件挂载时从 API 加载 sessions
@@ -224,6 +227,26 @@ export function SessionPanel() {
     );
   };
 
+  const openVersionedChat = async () => {
+    setCreatingVersioned(true);
+    try {
+      const approved = await confirmDialog({
+        title: versionedLabel,
+        message: lang === "en"
+          ? "Create a login-only text chat with immutable history. File attachments and editing or regenerating past turns are not supported in this mode; regular chats are unchanged."
+          : "创建仅限登录用户的文本会话。历史不可覆盖，暂不支持附件、编辑或重生成旧消息；普通对话不受影响。",
+      });
+      if (!approved) return;
+      const id = await newSession({ requirePersisted: true });
+      if (id) await enableVersionedHistory(id);
+    } catch {
+      // A persisted session must exist before opt-in.
+      useToastStore.getState().showError(lang === "en" ? "Could not create a versioned chat." : "未能创建版本化对话。");
+    } finally {
+      setCreatingVersioned(false);
+    }
+  };
+
   return (
     <>
       <div className="session-header">
@@ -237,11 +260,15 @@ export function SessionPanel() {
 
       <div className="session-content-header">
         <span>{t('sessions')}</span>
-        <button className="btn-new" onClick={() => newSession()} disabled={creatingSession}>
+        <button className="btn-new" onClick={() => newSession()} disabled={creatingSession || creatingVersioned}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
           </svg>
           {t('newBtn')}
+        </button>
+        <button className="btn-new" onClick={() => { void openVersionedChat(); }}
+                disabled={creatingSession || creatingVersioned}>
+          {versionedLabel}
         </button>
       </div>
 

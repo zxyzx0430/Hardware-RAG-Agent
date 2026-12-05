@@ -386,6 +386,8 @@ export interface ApiSSEOptions {
   onRunId?: (runId: string) => void;
   /** Server-selected exclusive cursor on a persisted resume POST. */
   onResumeCursor?: (runId: string, afterSeq: number) => void;
+  /** A versioned recovery replay can traverse already-resolved pause boundaries. */
+  ignorePauseDoneThrough?: number;
 }
 
 export interface SSEResult {
@@ -642,6 +644,8 @@ export async function apiSSE(
               return true;
             }
             if (event.type === "done") {
+              const pause = "awaiting_confirmation" in event && event.awaiting_confirmation === true;
+              if (pause && seq !== undefined && seq <= (options.ignorePauseDoneThrough ?? -1)) return false;
               getLog()("ok", "sse", `SSE ${requestPath} completed`);
               doneReceived = true;
               return true;
