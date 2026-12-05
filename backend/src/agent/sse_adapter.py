@@ -25,6 +25,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 from langchain_core.runnables.config import merge_configs
 
 from app.api.sse import sse_event
+from src.agent.approval_dispatch import approved_dispatch_stream_enabled, is_current_approved_dispatch
 from src.agent.context_guard import (
     _CUMULATIVE_TOKENS,
     ContextBudget,
@@ -492,7 +493,7 @@ async def _iter_agent_sse(
                     before_initial_iteration()
                 assert_current(agent, config)
                 native_iterator = agent.astream(
-                    events, config=agent_config, stream_mode=["messages", "updates"],
+                    events, config=agent_config, stream_mode=_agent_stream_modes(),
                     control=run.native_control,
                 ).__aiter__()
                 while True:
@@ -757,7 +758,32 @@ async def _convert_chunk_to_sse(
         return await _handle_message_chunk(chunk, call_counter, call_start_time, state)
     if mode == "updates":
         return await _handle_update_chunk(chunk, call_start_time, call_counter, state)
+    if mode == "custom" and is_current_approved_dispatch(chunk):
+        emitted = state.setdefault("approved_dispatches_emitted", set())
+        if chunk.call_id in emitted:
+            return None
+        emitted.add(chunk.call_id)
+        call_start_time[chunk.call_id] = chunk.timestamp
+        state.setdefault("pending_tool_calls", set()).add(chunk.call_id)
+        state["step_index"] += 1
+        return sse_event("tool_call", {
+            "tool": chunk.tool,
+            "args": chunk.args,
+            "call_id": chunk.call_id,
+            "step_index": state["step_index"],
+            "timestamp": chunk.timestamp,
+            "risk_level": chunk.risk_level,
+            "decision_source": "user_allow",
+            "phase": "execution",
+        })
     return None
+
+
+def _agent_stream_modes() -> list[str]:
+    modes = ["messages", "updates"]
+    if approved_dispatch_stream_enabled():
+        modes.append("custom")
+    return modes
 
 
 # ═══════════════════════════════════════════
@@ -1313,7 +1339,7 @@ async def _merge_agent_and_tool_events(
                 before_initial_iteration()
             assert_current(agent, config)
             agent_iter = agent.astream(
-                events, config=agent_config, stream_mode=["messages", "updates"],
+                events, config=agent_config, stream_mode=_agent_stream_modes(),
                 control=run.native_control,
             ).__aiter__()
             while True:

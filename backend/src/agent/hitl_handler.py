@@ -22,6 +22,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.types import Command
 
 from app.api.sse import sse_event
+from src.agent.approval_dispatch import bind_approved_dispatch
 from src.agent.context_guard import estimate_context_tokens, reset_token_counter
 from src.agent.exceptions import ContextLimitError
 from src.agent.hitl_sse import emit_deny_tool_results
@@ -198,8 +199,9 @@ async def resume_agent_after_user(
         if not confirmation_resolved:
             authorization.resolve_confirmation(confirmed_call_id, decision)
         await _reset_tokens_from_checkpoint(agent, config, state["token_limit"])
-        async for sse in handle_auto_resume(agent, config, permission_mode, call_counter, call_start_time, state):
-            yield sse
+        with bind_approved_dispatch(confirmed_call_id if decision == DECISION_ALLOW else None):
+            async for sse in handle_auto_resume(agent, config, permission_mode, call_counter, call_start_time, state):
+                yield sse
         return
     if decision == USER_DECISION_STOP:
         pending = await _detect_tools_interrupt(agent, config)
@@ -227,8 +229,9 @@ async def resume_agent_after_user(
         _mark_user_allow_in_ctx()
         resume_cmd = _RESUME_ALLOW
     await _reset_tokens_from_checkpoint(agent, config, state["token_limit"])
-    async for sse in _iter_agent_sse(agent, resume_cmd, config, call_counter, call_start_time, state):
-        yield sse
+    with bind_approved_dispatch(confirmed_call_id if decision == DECISION_ALLOW else None):
+        async for sse in _iter_agent_sse(agent, resume_cmd, config, call_counter, call_start_time, state):
+            yield sse
     async for sse in handle_auto_resume(agent, config, permission_mode, call_counter, call_start_time, state):
         yield sse
 

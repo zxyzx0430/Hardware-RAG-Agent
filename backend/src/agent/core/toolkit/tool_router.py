@@ -265,6 +265,12 @@ class ToolRouter:
                     race, call_id, spec, audit_args, ctx,
                 )
         capture = self._begin_change_capture(call_id, spec, args, ctx)
+        from src.agent.approval_dispatch import emit_approved_dispatch
+
+        emit_approved_dispatch(
+            call_id, spec.name, args, spec.risk_level.value, decision_source,
+            external=external,
+        )
         envelope = await self._run_pipeline(state, validated=True)
         self._finish_change_capture(capture, envelope)
         reference = _archive_tool_observation(envelope, spec, ctx)
