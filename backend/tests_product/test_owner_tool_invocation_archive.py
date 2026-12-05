@@ -82,11 +82,14 @@ async def test_exact_cross_turn_readback_remains_available_after_source_deleted(
     path = tmp_path / "board-notes.txt"
     path.write_text("sensor pin D2")
     args = {"path": path.name, "offset": 0, "limit": 1}
-    assert (await read(router, ctx, args))["success"] is True
+    dispatched = await read(router, ctx, args)
+    assert dispatched["success"] is True
     path.unlink()
     later = make_tool_observation_scope(OWNER, SID, LATER, EPOCH)
     listing, = archive.list_archived_invocations(later)
     assert "args" not in listing and "envelope" not in listing
+    assert dispatched["metadata"]["hwrag_tool_invocation_ref"] == listing["reference"]
+    assert "hwrag_tool_observation_ref" not in dispatched["metadata"]
     record = archive.read_archived_invocation(later, listing["reference"])
     assert record["args"] == args
     assert record["envelope"]["output"] == "sensor pin D2"
@@ -132,7 +135,9 @@ async def test_archive_gate_excludes_unbound_and_sensitive_evidence(tmp_path, ha
     assert denied_or_unbound["metadata"]["call_id"] == CALL
     assert archive.list_archived_invocations(ctx.tool_observation_scope) == []
     source.write_text("token: test-not-a-real-credential")
-    assert (await read(router, ctx, {"path": source.name}, call_id="credential-output"))["success"] is True
+    sensitive_result = await read(router, ctx, {"path": source.name}, call_id="credential-output")
+    assert sensitive_result["success"] is True
+    assert "hwrag_tool_invocation_ref" not in sensitive_result["metadata"]
     assert archive.list_archived_invocations(ctx.tool_observation_scope) == []
     sensitive = tmp_path / "token.txt"
     sensitive.write_text("ordinary contents")

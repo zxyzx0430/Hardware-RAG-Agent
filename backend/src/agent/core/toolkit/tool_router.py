@@ -275,9 +275,9 @@ class ToolRouter:
         )
         envelope = await self._run_pipeline(state, validated=True)
         self._finish_change_capture(capture, envelope)
-        archive_dispatched_invocation(invocation_capture, ctx, envelope)
+        invocation_reference = archive_dispatched_invocation(invocation_capture, ctx, envelope)
         reference = _archive_tool_observation(envelope, spec, ctx)
-        result = _with_observation_status(envelope, reference)
+        result = _with_observation_status(envelope, reference, invocation_reference=invocation_reference)
         if ledger is not None:
             ledger.finish(envelope, result, reference)
         self.audit_recorder.record(
@@ -647,8 +647,10 @@ def _archive_tool_observation(
 def _with_observation_status(
     envelope: ToolResultEnvelope,
     reference: str | None = None,
+    *,
+    invocation_reference: str | None = None,
 ) -> dict[str, Any]:
-    """Add safe archive status only to the returned, model-facing envelope."""
+    """Expose independently verified locators, retaining the V1 contract."""
     result = envelope.model_dump()
     metadata = result.get("metadata")
     if not isinstance(metadata, dict):
@@ -657,6 +659,8 @@ def _with_observation_status(
     metadata["hwrag_tool_observation_archived"] = reference is not None
     if reference is not None:
         metadata["hwrag_tool_observation_ref"] = reference
+    if invocation_reference is not None:
+        metadata["hwrag_tool_invocation_ref"] = invocation_reference
     return result
 
 
