@@ -1,0 +1,268 @@
+{
+  "schema": "pinproof-sanitized-rebuild-evaluation-v1",
+  "scope": "L1 contracts and S1 only, not 217 full inventory",
+  "baseline_commit": "53e59f392673e9ad9cede1195ccf16d8723323af",
+  "candidate_commit": "2b9cbdd9a0db93d900755d05bd350754a1dd5637",
+  "evaluation_sha256": "fbcb93a71de1f3a0819e5e1635e1d61e85dd9801974e17993e835a1b5665502e",
+  "comparison_context_sha256": "ecea35dc196f796106ece220825d188e32134670de8dfe3c34997b7b118b1da4",
+  "input_unchanged": true,
+  "repeats": 1,
+  "l1": {
+    "baseline": {
+      "pass": 107,
+      "skipped": 3,
+      "not_run": 7
+    },
+    "candidate": {
+      "pass": 107,
+      "skipped": 3,
+      "not_run": 7
+    },
+    "baseline_pass_lost": []
+  },
+  "s1_l2": {
+    "denominator": 39,
+    "baseline": {
+      "pass": 17,
+      "unavailable": 6,
+      "fail": 16
+    },
+    "v3": {
+      "pass": 21,
+      "fail": 15,
+      "unavailable": 3
+    },
+    "candidate": {
+      "pass": 19,
+      "fail": 16,
+      "unavailable": 4
+    },
+    "candidate_pass_repeat_one": 19,
+    "case_transitions": {
+      "A01": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "A03": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "A04": {
+        "baseline": "unavailable",
+        "v3": "pass",
+        "candidate": "fail"
+      },
+      "A05": {
+        "baseline": "fail",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "A06": {
+        "baseline": "unavailable",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "E01": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "E02": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "E03": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "E05": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "E06": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "F01": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "F02": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "fail"
+      },
+      "F03": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "F04": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "F05": {
+        "baseline": "unavailable",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "F07": {
+        "baseline": "unavailable",
+        "v3": "unavailable",
+        "candidate": "unavailable"
+      },
+      "F08": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "H01": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "H02": {
+        "baseline": "pass",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "H03": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "H04": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "H05": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "H06": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "H07": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "M01": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "M02": {
+        "baseline": "fail",
+        "v3": "pass",
+        "candidate": "unavailable"
+      },
+      "M04": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "M05": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "M06": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "M07": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "P01": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "pass"
+      },
+      "P02": {
+        "baseline": "fail",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "P03": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "S01": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "S02": {
+        "baseline": "pass",
+        "v3": "pass",
+        "candidate": "pass"
+      },
+      "S06": {
+        "baseline": "unavailable",
+        "v3": "unavailable",
+        "candidate": "unavailable"
+      },
+      "S07": {
+        "baseline": "unavailable",
+        "v3": "unavailable",
+        "candidate": "unavailable"
+      },
+      "V03": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      },
+      "W01": {
+        "baseline": "fail",
+        "v3": "fail",
+        "candidate": "fail"
+      }
+    },
+    "transitions_from_baseline": {
+      "fail->fail": 12,
+      "fail->pass": 3,
+      "fail->unavailable": 1,
+      "pass->fail": 2,
+      "pass->pass": 15,
+      "unavailable->fail": 2,
+      "unavailable->pass": 1,
+      "unavailable->unavailable": 3
+    },
+    "restricted_metrics": {
+      "excluded_environment": [
+        "F07",
+        "S06",
+        "S07",
+        "V03"
+      ],
+      "excluded_frozen_fixture": [
+        "M04"
+      ],
+      "passed": 19,
+      "denominator": 34
+    }
+  },
+  "s1_l3": {
+    "C03": {
+      "baseline": "fail",
+      "candidate": "fail"
+    }
+  }
+}
