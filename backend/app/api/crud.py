@@ -796,11 +796,12 @@ def delete_session(session_id: str, db: DBSession = Depends(get_db), user: dict 
             except PermissionError as exc:
                 raise _fail("FORBIDDEN", "无权删除该会话", status_code=403) from exc
 
+        request_graph_threads = _owned_request_graph_threads(db, session_id)
         _purge_session_rows(db, session_id)
         db.delete(s)
         db.commit()
 
-        _purge_session_runtime(session_id)
+        _purge_session_runtime(session_id, request_graph_threads)
         logger.info("会话已删除: id=%s", session_id)
         return _ok({"id": session_id, "deleted": True})
     except Exception:
@@ -852,7 +853,60 @@ def _purge_session_rows(db: DBSession, session_id: str) -> None:
     purge_session_memory(db, session_id)
 
 
-def _purge_session_runtime(session_id: str) -> None:
+def _owned_request_graph_threads(db, session_id: str) -> tuple[str, ...]:
+    """Select only host-recorded native request threads for the deleted session."""
+    from app.db.recovery_models import Run
+    from src.agent.request_context import REQUEST_GRAPH_THREAD_PREFIX, new_request_graph_binding
+
+    rows = db.query(Run.thread_id).filter(
+        Run.session_id == session_id,
+        Run.thread_id.startswith(REQUEST_GRAPH_THREAD_PREFIX, autoescape=True),
+    ).distinct()
+    threads = []
+    for thread_id, in rows:
+        try:
+            match = new_request_graph_binding(session_id, thread_id[len(REQUEST_GRAPH_THREAD_PREFIX):])
+        except ValueError:
+            continue
+        if thread_id == match.graph_thread_id:
+            threads.append(thread_id)
+    return tuple(threads)
+
+
+def prune_completed_request_graphs(session_id: str, user: dict, *, retain: int = 4) -> None:
+    """Bound terminal private graphs, never reclaim a paused/restartable run."""
+    from app.api.common import get_db_ctx
+    from app.db.recovery_models import Run
+    from src.agent.agent_factory import delete_thread_checkpoint_direct
+    from src.agent.request_context import REQUEST_GRAPH_THREAD_PREFIX, new_request_graph_binding
+
+    terminal = ("completed", "failed", "cancelled")
+    # Don't access graph state until the database proves this verified caller
+    # still owns the session. The bounded batch never touches legacy threads.
+    with get_db_ctx() as db:
+        require_session_owner(db, session_id, user)
+        rows = db.query(Run.id, Run.thread_id).filter(
+            Run.session_id == session_id,
+            Run.status.in_(terminal),
+            Run.thread_id.startswith(REQUEST_GRAPH_THREAD_PREFIX, autoescape=True),
+        ).order_by(Run.started_at.desc(), Run.id.desc()).offset(retain).limit(16).all()
+    for run_id, thread_id in rows:
+        try:
+            binding = new_request_graph_binding(session_id, thread_id[len(REQUEST_GRAPH_THREAD_PREFIX):])
+        except ValueError:
+            continue
+        if binding.graph_thread_id != thread_id or not delete_thread_checkpoint_direct(thread_id):
+            continue
+        with get_db_ctx() as db:
+            # Preserve the run/approval/events receipts, only remove the
+            # pointer to a private terminal graph that no longer exists.
+            db.query(Run).filter(
+                Run.id == run_id, Run.session_id == session_id,
+                Run.status.in_(terminal), Run.thread_id == thread_id,
+            ).update({Run.thread_id: None}, synchronize_session=False)
+
+
+def _purge_session_runtime(session_id: str, request_graph_threads: tuple[str, ...] = ()) -> None:
     """Best-effort cleanup outside the database transaction.
 
     Runs synchronously in the endpoint's worker thread; it must never create
@@ -861,7 +915,8 @@ def _purge_session_runtime(session_id: str) -> None:
     try:
         from src.agent.agent_factory import delete_thread_checkpoint_direct
 
-        delete_thread_checkpoint_direct(session_id)
+        for thread_id in (session_id, *request_graph_threads):
+            delete_thread_checkpoint_direct(thread_id)
     except Exception:
         logger.warning("checkpoint cleanup deferred: %s", session_id)
     try:

@@ -69,15 +69,24 @@ async def stream_agent_to_sse(
     *,
     compaction_source_message_ids: tuple[str | None, ...] | None = None,
     compaction_source_messages: tuple[dict, ...] | None = None,
+    initial_execution_config: dict | None = None,
+    before_initial_iteration=None,
 ) -> AsyncIterator[str]:
     """Lazily forward to the Agent SSE adapter while keeping a patchable API symbol."""
     from src.agent.sse_adapter import stream_agent_to_sse as adapter_stream
 
+    initial = {}
+    if initial_execution_config is not None or before_initial_iteration is not None:
+        initial = {
+            "initial_execution_config": initial_execution_config,
+            "before_initial_iteration": before_initial_iteration,
+        }
     adapter_iterator = adapter_stream(
         agent, events, config, call_counter, permission_mode, model=model,
         requested_max_tokens=requested_max_tokens, context_budget=context_budget,
         compaction_source_message_ids=compaction_source_message_ids,
         compaction_source_messages=compaction_source_messages,
+        **initial,
     )
     stream_error: BaseException | None = None
     try:
@@ -168,6 +177,10 @@ class AgentRequestSnapshot:
 
 class _RequestSnapshotEpochError(RuntimeError):
     """Raised when a request snapshot can no longer be validated."""
+
+
+class _InitialContextCommitError(RuntimeError):
+    """Stop without raw replay following a failed or uncertain publication."""
 
 
 class _WriterLifecycleUnavailableError(RuntimeError):
@@ -1349,6 +1362,7 @@ async def _check_and_compact_history(
     source_message_ids: tuple[str | None, ...] | None = None,
     source_message_ids_out: list[tuple[str | None, ...] | None] | None = None,
     verified_history: bool = False,
+    publication_candidate_out: list[tuple[list, list]] | None = None,
 ) -> AsyncIterator[str]:
     """Pre-send: compact history when it reaches the resolved input budget."""
     from src.agent.compact.autocompact import should_autocompact
@@ -1437,6 +1451,10 @@ async def _check_and_compact_history(
             "Pre-send compaction did not bring history within the context budget"
         )
     if compacted is not lc_messages:
+        if (publication_candidate_out is not None
+                and type(compacted[0]) is SystemMessage
+                and checkpoint_metadata_for_transport(compacted[0].additional_kwargs)):
+            publication_candidate_out.append((lc_messages, compacted))
         if source_message_ids_out is not None:
             source_message_ids_out[:] = [current_source_ids]
         agent_input["messages"] = _langchain_messages_to_dicts(compacted)
@@ -1517,7 +1535,7 @@ async def _run_agent_stream(
         reasoning_effort=reasoning_effort,
     )
     _require_request_snapshot_epochs_current(snapshot, payload.session_id)
-    config = build_agent_config(session_id)
+    config = snapshot.graph_config or build_agent_config(session_id)
     writer_binding = None
     writer_lease = None
     try:
@@ -1553,6 +1571,7 @@ async def _run_agent_stream(
             ) from exc
 
     snapshot_pending = False
+    initial_execution_config = None
     try:
         if writer_binding is not None and writer_lease is not None:
             from src.agent.agent_factory import reset_thread_checkpoint_for_writer
@@ -1585,6 +1604,7 @@ async def _run_agent_stream(
         agent_input = {"messages": agent_messages}
         compaction_source_message_ids = request_source_message_ids
         compaction_source_message_ids_out = [compaction_source_message_ids]
+        publication_candidates: list[tuple[list, list]] = []
         # Pre-send history check uses the same output/framing-adjusted budget as the stream guard.
         with (
             bind_compaction_archive(snapshot.context_event_scope),
@@ -1608,10 +1628,18 @@ async def _run_agent_stream(
                 source_message_ids=compaction_source_message_ids,
                 source_message_ids_out=compaction_source_message_ids_out,
                 verified_history=verified_history,
+                publication_candidate_out=publication_candidates if snapshot.graph_config else None,
             ):
                 _require_request_snapshot_epochs_current(snapshot, payload.session_id)
                 yield sse
                 _require_request_snapshot_epochs_current(snapshot, payload.session_id)
+            if publication_candidates:
+                with _request_writer_context(
+                    writer_binding, writer_lease, creds.get("model", ""), config, snapshot,
+                ):
+                    initial_execution_config = await _publish_verified_initial_history(
+                        agent, config, snapshot, payload.session_id, *publication_candidates[0],
+                    )
         compaction_source_message_ids = compaction_source_message_ids_out[0]
         _require_request_snapshot_epochs_current(snapshot, payload.session_id)
         call_counter: Counter = Counter()
@@ -1627,6 +1655,7 @@ async def _run_agent_stream(
             compaction_source_messages=tuple(agent_input["messages"]),
             request_snapshot=snapshot,
             authenticated_user=authenticated_user,
+            initial_execution_config=initial_execution_config,
         ):
             _require_request_snapshot_epochs_current(snapshot, payload.session_id)
             event_type = _sse_event_type(sse)
@@ -1638,15 +1667,52 @@ async def _run_agent_stream(
                 snapshot_pending = False
             yield sse
             _require_request_snapshot_epochs_current(snapshot, payload.session_id)
-    except Exception:
+    except Exception as exc:
         if snapshot_pending:
             _clear_pending_request_snapshot(session_id)
+        if initial_execution_config is not None and not isinstance(
+            exc, (_RequestSnapshotEpochError, _InitialContextCommitError),
+        ):
+            raise _InitialContextCommitError(
+                "Checkpoint continuation failed; original input was not replayed"
+            ) from exc
         raise
     finally:
         if writer_binding is not None and writer_lease is not None:
             await _release_request_writer_lease_with_recovery(
                 writer_binding, writer_lease,
             )
+
+
+async def _publish_verified_initial_history(agent, config, snapshot, session_id, original, candidate):
+    """Never start raw graph input after attempting a durable replacement."""
+    from src.agent.compact.checkpoint_publish import (
+        _run_host_record_transaction,
+        publish_initial_request_context,
+    )
+    from src.agent.memory_projection import project_confirmed_checkpoint
+    from src.agent.writer_bridge import assert_current
+
+    assert_current(agent, config)
+    scope = snapshot.context_event_scope
+    result = await publish_initial_request_context(
+        agent, config, scope, original, candidate, skills_mode=snapshot.skills_mode,
+    )
+    _require_request_snapshot_epochs_current(snapshot, session_id)
+    assert_current(agent, config)
+    if (result.status != "APPLIED" or result.receipt_status != "CONFIRMED"
+            or result.execution_config is None or result.head is None):
+        logger.warning("Initial context commitment not confirmed status=%s reason=%s", result.status, result.reason)
+        raise _InitialContextCommitError(
+            "Initial history publication did not confirm an exact checkpoint; request stopped without replay"
+        )
+    await _run_host_record_transaction(
+        project_confirmed_checkpoint, scope,
+        expected_memory_epoch=snapshot.memory_clear_epoch,
+    )
+    _require_request_snapshot_epochs_current(snapshot, session_id)
+    assert_current(agent, result.execution_config)
+    return result.execution_config
 
 
 def _owner_history_scope(archive_scope, authenticated_user):
@@ -1727,6 +1793,7 @@ async def _stream_agent_in_context(
     compaction_source_messages: tuple[dict, ...] | None = None,
     request_snapshot: AgentRequestSnapshot | None = None,
     authenticated_user: dict | None = None,
+    initial_execution_config: dict | None = None,
 ):
     from contextlib import nullcontext
     from src.agent.request_context import activate_tool_context
@@ -1749,12 +1816,27 @@ async def _stream_agent_in_context(
                 with _request_writer_context(
                     writer_binding, writer_lease, model, config, request_snapshot,
                 ):
+                    initial = {}
+                    if initial_execution_config is not None:
+                        from src.agent.writer_bridge import assert_current
+
+                        def before_initial_iteration():
+                            _require_request_snapshot_epochs_current(
+                                request_snapshot, request_snapshot.business_session_id,
+                            )
+                            assert_current(agent, initial_execution_config)
+
+                        initial = {
+                            "initial_execution_config": initial_execution_config,
+                            "before_initial_iteration": before_initial_iteration,
+                        }
                     async for event in stream_agent_to_sse(
-                        agent, agent_input, config, counter, permission_mode, model=model,
+                        agent, None if initial else agent_input, config, counter, permission_mode, model=model,
                         requested_max_tokens=requested_max_tokens,
                         context_budget=context_budget,
                         compaction_source_message_ids=compaction_source_message_ids,
                         compaction_source_messages=compaction_source_messages,
+                        **initial,
                     ):
                         yield event
 
@@ -1908,6 +1990,8 @@ def _persisted_run_request(
             "session_delete": snapshot.session_delete_epoch,
             "memory_clear": snapshot.memory_clear_epoch,
         }
+    if snapshot is not None and snapshot.graph_config is not None:
+        data["_host_graph_request_id"] = snapshot.request_id
     if creds is not None:
         data["_resume_provider_target"] = _resume_provider_target(creds)
     return data
@@ -1927,6 +2011,7 @@ def _create_chat_run(
     principal_id: str | None,
     *,
     long_term_memory: str = "",
+    graph_config: dict | None = None,
 ) -> str:
     run_id = run_events.new_run_id()
     if store is None:
@@ -1947,6 +2032,14 @@ def _create_chat_run(
         "long_term_memory": long_term_memory,
         "principal_id": principal_id,
     }
+    graph_thread_id = session_id or ""
+    if graph_config is not None:
+        from src.agent.request_context import request_graph_binding_from_config
+
+        binding = request_graph_binding_from_config(graph_config)
+        if binding is None or binding.business_session_id != session_id:
+            raise RuntimeError("Run graph does not match the owned session")
+        graph_thread_id = binding.graph_thread_id
     try:
         store.create_run({
             "id": run_id,
@@ -1955,7 +2048,7 @@ def _create_chat_run(
             "model": model,
             "permission_mode": payload.permission_mode,
             "config_json": json.dumps(config, ensure_ascii=False),
-            "thread_id": session_id or "",
+            "thread_id": graph_thread_id,
             "checkpoint_id": None,
             "started_at": run_events.utc_now_iso(),
             "finished_at": None,
@@ -1963,8 +2056,22 @@ def _create_chat_run(
             "error_code": None,
             "error_message": None,
         })
-    except Exception:
+    except Exception as exc:
+        from app.db.run_store import OwnedRunConflict
+
+        if isinstance(exc, OwnedRunConflict):
+            raise
         logger.warning("Run record could not be created run=%s", run_id, exc_info=True)
+        if graph_config is not None:
+            raise
+    if graph_config is not None:
+        persisted = store.get_run(run_id)
+        if (
+            not persisted or persisted.get("session_id") != session_id
+            or persisted.get("thread_id") != graph_thread_id
+            or _run_config(persisted).get("principal_id") != principal_id
+        ):
+            raise RuntimeError("Owned request graph run could not be durably bound")
     return run_id
 
 
@@ -2262,10 +2369,29 @@ def _restore_request_snapshot_from_run(
         run_id=run_id,
     )
     request_scope = make_compaction_scope(user, payload.session_id, session_epoch)
+    graph_request_id = stored_payload.get("_host_graph_request_id")
+    graph_route = None
+    if graph_request_id is not None:
+        from src.agent.request_context import RequestGraphBindingError
+
+        if request_scope is None or payload.history_mode != "server":
+            return None
+        try:
+            graph_route = build_agent_config(request_scope.session_id, request_id=graph_request_id)
+        except RequestGraphBindingError:
+            return None
+        if graph_route["configurable"]["thread_id"] != run.get("thread_id"):
+            return None
+        request_scope = replace(request_scope, request_id=graph_request_id)
+    elif run.get("thread_id") not in (None, "", _session_memory_key(payload.session_id)):
+        # A private request graph requires the corresponding server snapshot.
+        return None
     snapshot = replace(
         snapshot,
         context_event_scope=request_scope,
         tool_event_scope=request_scope,
+        graph_config=graph_route,
+        request_id=graph_request_id if graph_route is not None else snapshot.request_id,
     )
     try:
         snapshot = _ensure_skills_runtime(snapshot)
@@ -2620,10 +2746,47 @@ async def chat_sse(payload: ChatRequest, request: Request, user: dict = Depends(
             approved_plan_id=approved_plan["id"],
             approved_plan_text=build_approved_plan_prompt(approved_plan),
         )
-    run_id = _create_chat_run(
-        run_store, payload, model, run_session_id, run_principal_id,
-        long_term_memory=long_term_memory,
-    )
+    from src.agent.agent_factory import _read_checkpointer_type
+
+    if (run_store is not None and context_event_scope is not None
+            and _read_checkpointer_type() == "sqlite"
+            and payload.history_mode == "server" and request_snapshot.skills_mode == "off"
+            and _AGENT_PATH_AVAILABLE and _should_use_agent(payload, model)
+            and skill_install_tool is None and skill_install_response is None):
+        from app.api.crud import prune_completed_request_graphs
+
+        try:
+            await asyncio.to_thread(prune_completed_request_graphs, run_session_id, user)
+        except PermissionError as exc:
+            raise HTTPException(status_code=404, detail={"success": False, "error": {
+                "code": "HISTORY_UNAVAILABLE", "message": "无法确认服务端会话归属。",
+            }}) from exc
+        except Exception:
+            # Read/cleanup trouble does not grant more authority. Full
+            # server-history read and run creation still prove owner below.
+            logger.warning("Terminal request graph cleanup deferred")
+        request_snapshot = _bind_request_graph(request_snapshot, run_session_id)
+        # A shared request-local registry must exist before wiring the
+        # durable writer's snapshot provider; the stream will fill this same
+        # instance rather than publishing a snapshot with missing evidence.
+        request_snapshot = _ensure_request_tool_context(request_snapshot, payload, run_session_id)
+    try:
+        run_id = _create_chat_run(
+            run_store, payload, model, run_session_id, run_principal_id,
+            long_term_memory=long_term_memory, graph_config=request_snapshot.graph_config,
+        )
+    except Exception as exc:
+        from app.db.run_store import OwnedRunConflict
+
+        if isinstance(exc, OwnedRunConflict):
+            raise HTTPException(status_code=409, detail={"success": False, "error": {
+                "code": "WRITER_BUSY",
+                "message": "此会话仍有请求在运行或等待确认，请先处理原请求。",
+            }}) from exc
+        raise HTTPException(status_code=503, detail={"success": False, "error": {
+            "code": "WRITER_UNAVAILABLE",
+            "message": "无法保存本轮会话恢复记录，请稍后重试。",
+        }}) from exc
     request_snapshot = replace(request_snapshot, run_id=run_id)
     if request_snapshot.tool_context is not None:
         request_snapshot.tool_context.run_id = run_id
@@ -2795,6 +2958,14 @@ async def chat_sse(payload: ChatRequest, request: Request, user: dict = Depends(
                 except Exception as agent_exc:
                     if isinstance(agent_exc, _RequestSnapshotEpochError):
                         raise
+                    if isinstance(agent_exc, _InitialContextCommitError):
+                        logger.warning("Initial context stopped without replay (%s)", type(agent_exc).__name__)
+                        yield sse_event("error", {
+                            "code": ChatErrorCode.HISTORY_UNAVAILABLE,
+                            "message": "未能安全确认压缩后的会话，本轮已停止，没有重放原请求。",
+                        })
+                        yield sse_event("done", {"success": False, "completed": False})
+                        return
                     if isinstance(agent_exc, AgentRequestBudgetError):
                         logger.warning(
                             "agent_request_budget_refused: %s", agent_exc,
@@ -3322,7 +3493,10 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
             },
         ) from exc
     request_snapshot = _get_pending_request_snapshot(session_id)
-    if request_snapshot is None and is_restart_resume and run is not None:
+    private_thread = run is not None and str(run.get("thread_id") or "").startswith("hwrag-request:")
+    if private_thread and request_snapshot is not None and request_snapshot.run_id != req.run_id:
+        request_snapshot = None
+    if request_snapshot is None and run is not None and (is_restart_resume or private_thread):
         request_snapshot = _restore_request_snapshot_from_run(
             run_store, run, req.payload, user,
         )
@@ -3439,7 +3613,15 @@ async def resume_agent(req: ResumeRequest, request: Request, user: dict = Depend
         **build_kwargs,
     )
     _require_resume_snapshot_current(request_snapshot, req.payload.session_id)
-    config = build_agent_config(session_id)
+    config = request_snapshot.graph_config or build_agent_config(session_id)
+    if request_snapshot.graph_config is not None and (
+        run is None or request_snapshot.run_id != req.run_id
+        or config["configurable"]["thread_id"] != run.get("thread_id")
+    ):
+        raise HTTPException(status_code=409, detail={"success": False, "error": {
+            "code": "RESUME_SNAPSHOT_UNAVAILABLE",
+            "message": "暂停运行与已保存的会话记录不一致，请重新发起本轮请求。",
+        }})
     from src.agent.compact.writer_lifecycle import (
         WriterOwnerConflictError,
         WriterQuarantinedError,

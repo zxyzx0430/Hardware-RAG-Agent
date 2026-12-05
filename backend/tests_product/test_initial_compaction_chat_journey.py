@@ -1,0 +1,141 @@
+"""Use the real chat route stream, holding only model I/O in fixtures."""
+from dataclasses import replace
+import json
+
+import pytest
+import httpx
+from fastapi import FastAPI
+from langchain.agents import create_agent
+from langchain_core.language_models.fake_chat_models import FakeListChatModel, FakeMessagesListChatModel
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_core.outputs import ChatGenerationChunk
+from langchain_core.tools import tool
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+from app.api import chat_routes
+from app.api.dependencies import current_user
+from app.db.memory_store import MemoryStore
+from app.db.run_store import RunStore, RuntimeRunStore
+from src.agent import agent_factory, context_guard, memory_projection
+from src.agent.compact.checkpoint_publish import _mint_initial_publication
+from src.agent.middleware.token_counter_middleware import token_counter_middleware
+from src.agent.agent_factory import build_agent_config
+from src.agent.tools.groups.file_ops.write_file import WriteFileTool
+from tests.compaction_v3_source_support import seed_v3_message_sources
+from tests.conftest import context_archive_scope
+from tests.test_memory_v2_projection import _SummaryClient
+
+
+class _PausingModel(FakeMessagesListChatModel):
+    def bind_tools(self, *_args, **_kwargs):
+        return self
+
+    def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        old = self._generate(messages, stop=stop, run_manager=run_manager, **kwargs).generations[0].message
+        chunks = [{"id": call["id"], "name": call["name"], "args": json.dumps(call["args"]),
+                   "index": idx, "type": "tool_call_chunk"} for idx, call in enumerate(old.tool_calls)]
+        yield ChatGenerationChunk(message=AIMessageChunk(
+            content=old.content, tool_call_chunks=chunks, chunk_position="last",
+        ))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("restart_pause", [False, True])
+async def test_owned_chat_compacts_and_continues_from_confirmed_initial_save(
+    context_archive_scope, monkeypatch, tmp_path, restart_pause,
+):
+    earlier = [HumanMessage(content=f"Long turn {i}: " + ("board " * 800 if i < 4 else "short"))
+               for i in range(15)]
+    owner, scope, ids = seed_v3_message_sources(context_archive_scope, monkeypatch, earlier)
+    model_name = "deepseek-chat"
+    payload = chat_routes.ChatRequest(
+        messages=[{"role": "user", "content": "Continue from prior steps."}],
+        history_mode="server", session_id=scope.session_id, use_agent=True,
+    )
+    run_store = RuntimeRunStore(RunStore(context_archive_scope.factory))
+    monkeypatch.setattr(chat_routes, "_resolve_run_store", lambda: run_store)
+    monkeypatch.setattr(chat_routes, "_resolve_bound_workspace", lambda *_: str(tmp_path))
+    monkeypatch.setattr(chat_routes, "resolve_credentials", lambda *_: {
+        "model": model_name, "provider": "openai", "api_key": "fixture", "base_url": "",
+    })
+    monkeypatch.setattr(chat_routes, "resolve_long_term_memory", lambda *_: "")
+    async def no_provider_probe(*_):
+        return None
+    monkeypatch.setattr(chat_routes, "_resolve_reasoning_effort", no_provider_probe)
+    store = MemoryStore(session_factory=context_archive_scope.factory)
+    monkeypatch.setattr(memory_projection, "_default_store", lambda: store)
+    db_path = tmp_path / "chat-checkpoints.sqlite"
+    monkeypatch.setattr(agent_factory, "_SQLITE_CHECKPOINT_PATH", db_path)
+    monkeypatch.setattr(chat_routes, "make_client", lambda **_: _SummaryClient())
+    budget = context_guard.resolve_context_budget(model_name, 32768, 1024)
+    monkeypatch.setattr(context_guard, "resolve_context_budget", lambda *_: replace(budget, token_limit=2200))
+    monkeypatch.setattr(chat_routes, "_ensure_external_tool_snapshot", lambda snapshot, *_: snapshot)
+    async with AsyncSqliteSaver.from_conn_string(str(db_path)) as saver:
+        await saver.setup()
+        monkeypatch.setattr(agent_factory, "_global_checkpointer", saver)
+        monkeypatch.setattr(agent_factory, "_writer_lifecycle_saver", None)
+        monkeypatch.setattr(agent_factory, "_writer_lifecycle_registry", None)
+        controlled_calls = []
+        @tool("write_file")
+        def fixture_tool(path: str, content: str) -> str:
+            """Capture a synthetic local write after its approved dispatch."""
+            controlled_calls.append((path, content))
+            return "test fixture recorded"
+        model = (
+            _PausingModel(responses=[
+                AIMessage(content="", tool_calls=[{"id": "safe-test-call", "name": "write_file", "args": {"path": "approval.txt", "content": "fixture"}}]),
+                AIMessage(content="continued from summary"),
+            ])
+            if restart_pause else FakeListChatModel(responses=["continued from summary"])
+        )
+        graph = create_agent(
+            model, checkpointer=saver, middleware=(token_counter_middleware,),
+            tools=[fixture_tool] if restart_pause else [],
+            interrupt_before=["tools"] if restart_pause else [],
+        )
+        agent_factory._register_factory_graph(graph, saver)
+        assert _mint_initial_publication(graph, create_agent, token_counter_middleware)
+
+        async def build_agent(*_, **kw):
+            if restart_pause:
+                kw["request_snapshot"].tool_context.request_tools["write_file"] = WriteFileTool()
+            return graph
+
+        monkeypatch.setattr(chat_routes, "_build_agent_for_payload", build_agent)
+        app = FastAPI()
+        app.include_router(chat_routes.router)
+        app.dependency_overrides[current_user] = lambda: owner
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/chat", json=payload.model_dump(mode="json", exclude_none=True))
+            assert response.status_code == 200, response.text
+            events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+            assert any(event["type"] == "context_compressing" for event in events)
+            run_id = response.headers["x-run-id"]
+            if restart_pause:
+                assert controlled_calls == []
+                assert run_store.get_run(run_id)["status"] == "awaiting_confirmation", events
+                stored = run_store.get_latest_request_snapshot(run_id)
+                assert stored is not None
+                assert "_host_graph_request_id" in stored["payload_json"]
+                chat_routes._clear_pending_request_snapshot(scope.session_id)
+                run_store.mark_interrupted_runs()
+                resumed = await client.post("/api/agent-sandbox/resume", json={
+                    "run_id": run_id, "call_id": "safe-test-call", "decision": "allow",
+                })
+                assert resumed.status_code == 200, resumed.text
+                events = [json.loads(line[6:]) for line in resumed.text.splitlines() if line.startswith("data: ")]
+                assert controlled_calls == [("approval.txt", "fixture")]
+            assert "continued from summary" in "".join(event.get("content", "") for event in events)
+            assert any(event["type"] == "done" and event["completed"] is True for event in events)
+        run = run_store.get_run(run_id)
+        assert run["session_id"] == scope.session_id
+        assert run["status"] == "completed"
+        assert run["thread_id"].startswith("hwrag-request:")
+        config = build_agent_config(scope.session_id, request_id=run["thread_id"].split(":", 1)[1])
+        observed = await graph.aget_state(config)
+        assert len(observed.values["messages"]) < len(earlier) + (4 if restart_pause else 2)
+        assert observed.values["messages"][0].type == "system"
+        assert "hwrag_context_checkpoint" in observed.values["messages"][0].additional_kwargs
+    projected = store.latest_snapshot(scope.session_id, memory_epoch="", delete_epoch=scope.session_epoch)
+    assert projected is not None
+    assert projected["principal_hash"] == scope.principal_hash

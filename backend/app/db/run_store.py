@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import and_, case, delete, or_, select, update
+from sqlalchemy import and_, case, delete, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.db import database
@@ -46,6 +46,13 @@ RUN_STATUS_COMPLETED = "completed"
 RUN_STATUS_FAILED = "failed"
 RUN_STATUS_CANCELLED = "cancelled"
 RUN_STATUS_INTERRUPTED = "interrupted"
+
+_PRIVATE_GRAPH_PREFIX = "hwrag-request:"
+
+
+class OwnedRunConflict(ValueError):
+    """A protected session already has a live request or pending approval."""
+
 
 TERMINAL_RUN_STATUSES = frozenset(
     {
@@ -453,6 +460,20 @@ class RunStore:
             last_event_seq=0,
         )
         with self._session() as session:
+            if status == RUN_STATUS_RUNNING and session.get_bind().dialect.name == "sqlite":
+                # Request graph threads are isolated storage; the business
+                # session still permits only one live writer/approval. Lock
+                # before reading so parallel creation cannot both pass.
+                own_private = type(thread_id) is str and thread_id.startswith(_PRIVATE_GRAPH_PREFIX)
+                session.execute(text("BEGIN IMMEDIATE"))
+                existing = select(Run.id).where(
+                    Run.session_id == session_id,
+                    Run.status.in_((RUN_STATUS_RUNNING, RUN_STATUS_AWAITING_CONFIRMATION)),
+                )
+                if not own_private:
+                    existing = existing.where(Run.thread_id.startswith(_PRIVATE_GRAPH_PREFIX, autoescape=True))
+                if session.execute(existing.limit(1)).scalar_one_or_none() is not None:
+                    raise OwnedRunConflict("Another request owns the session")
             session.add(row)
             try:
                 session.commit()
@@ -595,6 +616,19 @@ class RunStore:
         elif status == RUN_STATUS_RUNNING:
             values["finished_at"] = None
         with self._session() as session:
+            if status == RUN_STATUS_RUNNING and session.get_bind().dialect.name == "sqlite":
+                session.execute(text("BEGIN IMMEDIATE"))
+                current = session.get(Run, run_id)
+                if current is None or current.status not in expected:
+                    return None
+                competitor = select(Run.id).where(
+                    Run.id != run_id, Run.session_id == current.session_id,
+                    Run.status.in_((RUN_STATUS_RUNNING, RUN_STATUS_AWAITING_CONFIRMATION)),
+                )
+                if not (type(current.thread_id) is str and current.thread_id.startswith(_PRIVATE_GRAPH_PREFIX)):
+                    competitor = competitor.where(Run.thread_id.startswith(_PRIVATE_GRAPH_PREFIX, autoescape=True))
+                if session.execute(competitor.limit(1)).scalar_one_or_none() is not None:
+                    return None
             result = session.execute(
                 update(Run)
                 .where(Run.id == run_id, Run.status.in_(expected))

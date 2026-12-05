@@ -905,8 +905,8 @@ class _InitialPublicationResult:
     it does not mean definitely unregistered. Only CONFIRMED carries a head.
     save_ack_config is the exact private saver aput return after commit.
     applied_config is the real outer graph update return. execution_config
-    adds only previously verified host routing to the save ack identity. Future
-    callers must recheck epochs and use input=None; no caller is enabled here.
+    adds only previously verified host routing to the save ack identity.
+    Callers must recheck epochs and continue with input=None.
     """
 
     status: str
@@ -1339,9 +1339,10 @@ async def _read_initial_checkpoint(saver, config):
 async def publish_initial_request_context(
     agent, config, scope, original, candidate, *, skills_mode="off",
 ):
-    """Private initial-save protocol; called by the pre-send initial-context
-    compression route. This static call site does not establish dynamic
-    reachability or successful runtime execution.
+    """Private initial-save protocol for a proven fresh request graph.
+
+    The caller holds the request writer lease and may continue only from the
+    exact execution pointer after rechecking request epochs.
 
     REFUSED is not permission to reuse this graph with raw input. Any possible
     write without complete acknowledged readback is OUTCOME_UNKNOWN: stop,

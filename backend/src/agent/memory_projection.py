@@ -271,7 +271,9 @@ def project_checkpoint_body(
     }
 
 
-def project_confirmed_checkpoint(scope, *, store: MemoryStore | None = None) -> dict[str, Any] | None:
+def project_confirmed_checkpoint(
+    scope, *, store: MemoryStore | None = None, expected_memory_epoch: str | None = None,
+) -> dict[str, Any] | None:
     """Project the confirmed checkpoint for this exact request scope.
 
     Only call after the host publication receipt is CONFIRMED. The memory-clear
@@ -286,8 +288,10 @@ def project_confirmed_checkpoint(scope, *, store: MemoryStore | None = None) -> 
     if checkpoint is None:
         return None
     memory_epoch = read_memory_clear_epoch()
-    if memory_epoch is None:
-        logger.warning("Memory clear epoch unavailable; skipping projection")
+    if memory_epoch is None or (
+        expected_memory_epoch is not None and expected_memory_epoch != memory_epoch
+    ):
+        logger.warning("Memory clear epoch unavailable or changed; skipping projection")
         return None
     project_id = current_project_id()
     return project_checkpoint_body(
