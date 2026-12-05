@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 
 from src.agent.core.toolkit.tool_spec import RiskLevel, ToolSpec
 from src.agent.exceptions import ToolContext
-from src.agent.path_guard import active_workspace_root, validate_path
+from src.agent.path_guard import active_workspace_root, resolve_agent_path, validate_path
 from src.agent.tools.groups.file_ops._git_snapshot import git_snapshot_context
 from src.config.settings import ROOT_DIR
 
@@ -171,7 +171,11 @@ class RunCommandArgs(BaseModel):
             "传 300000。系统会自动识别长命令并兜底延长，但仍建议你主动传大值"
         ),
     )
-    cwd: str = Field(default="", description="工作目录（空=当前目录）")
+    cwd: str = Field(
+        default="",
+        description="省略或留空使用已绑定的工作区根目录；仅在已知子目录时填写相对路径。"
+                    "不要猜测工作区路径，也不要仅为确认目录执行 shell。",
+    )
 
 
 class RunCommandOutput(BaseModel):
@@ -187,27 +191,11 @@ class RunCommandTool(ToolSpec):
     """Execute a shell command with timeout."""
     name: str = "run_command"
     description: str = (
-        "执行 shell 命令并返回 stdout/stderr/退出码。"
-        "这是通用命令行工具，能干很多事情，优先使用。"
-        "\n\n常用场景："
-        "\n- PlatformIO: pio lib search（查库）、pio pkg list"
-        "\n- 包管理: pip install xxx / npm install xxx / pio pkg install -g xxx"
-        "\n- Git: git status / git log / git diff"
-        "\n- 系统信息: 查看串口列表 (mode Windows 下 / Get-SerialPort)、查磁盘空间、查进程"
-        "\n- 网络工具: curl / wget / ping（测试外网连通性）"
-        "\n- 时序计算: python -c 'print(1000/(16+2))'（算波特率分频等）"
-        "\n- 查寄存器: grep -r 'TIM_CR1' data/ 或 Select-String -Pattern 'TIM_CR1' -Recurse"
-        "\n- 跑脚本: python scripts/xxx.py"
-        "\n\n与专用工具的区分："
-        "\n- 读文件内容用 read_file（有 path_guard 安全+分段读取），但管道操作（如 cat | grep）用 run_command"
-        "\n- 搜文件名用 glob（有 path_guard+排序），但复杂管道（如 Get-ChildItem | Where-Object）用 run_command"
-        "\n- 搜文件内容用 grep（有 path_guard+时间预算），但复杂管道（如 Select-String | Sort-Object）用 run_command"
-        "\n- 编译固件用 build_firmware（有 lib_deps 自动解析+临时项目管理），不要用 pio run"
-        "\n- 烧录固件用 flash_firmware（有 binary_path 校验+端口检测），不要用 pio run -t upload"
-        "\n- 串口监视用前端串口监视器（WS 实时双向），禁止用 pio device monitor（会占用端口导致冲突）"
-        "\n\n高风险命令（rm/format/regedit/shutdown 等）需用户确认。"
-        + f"\n当前 shell: {SHELL_EXECUTABLE}（{'Windows PowerShell' if _IS_WINDOWS else 'Bash'}）。"
-        f"{'cmdlet 需用 powershell -Command 包裹' if _IS_WINDOWS else '支持管道、变量展开等 bash 语法'}。"
+        "执行确需 shell 的命令，返回标准输出、错误输出和退出码。"
+        "读取、搜索或修改项目文件优先使用 read_file、glob、grep、write_file 等专用工具，"
+        "不需要先用 shell 确认工作区。仅在任务确需 Git、项目脚本或管道时使用。"
+        "构建、烧录和串口监视使用各自专用入口；高风险命令仍需审批。"
+        f"当前 shell：{SHELL_EXECUTABLE}。"
     )
     args_schema: type = RunCommandArgs
     output_schema: type[BaseModel] | None = RunCommandOutput
@@ -220,19 +208,21 @@ class RunCommandTool(ToolSpec):
         """Execute command; business-level TimeoutError/OSError caught in _do_run."""
         command = args.get("command", "")
         requested_timeout_ms = args.get("timeout_ms", DEFAULT_TIMEOUT_MS)
-        cwd = args.get("cwd", "")
+        requested_cwd = args.get("cwd") or str(active_workspace_root())
+        # Validate the original spelling before normalization so traversal
+        # does not vanish. Run and snapshot against the same guarded absolute
+        # directory, rather than interpreting a relative cwd from the API
+        # server's unrelated process directory.
+        ok, reason = validate_path(requested_cwd, is_write=False)
+        cwd = resolve_agent_path(requested_cwd) if ok else ""
         if not cwd:
-            cwd = str(active_workspace_root())
-        if cwd:
-            ok, reason = validate_path(cwd, is_write=False)
-            if not ok:
-                return {
-                    "output": f"INVALID_ARGS: cwd 路径校验失败 ({reason})",
-                    "stderr": "",
-                    "exit_code": -1,
-                    "duration": 0,
-                    "timed_out": False,
-                }
+            return {
+                "output": f"INVALID_ARGS: cwd 路径校验失败 ({reason if not ok else '无法解析目录'})",
+                "stderr": "",
+                "exit_code": -1,
+                "duration": 0,
+                "timed_out": False,
+            }
         # Block pio device monitor — it holds the serial port and conflicts
         # with the WS-based serial monitor. LLM should use the frontend monitor.
         cmd_lower = command.lower()
